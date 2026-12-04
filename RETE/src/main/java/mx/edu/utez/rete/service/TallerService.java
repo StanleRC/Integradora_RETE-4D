@@ -1,7 +1,10 @@
 package mx.edu.utez.rete.service;
 
 import jakarta.annotation.PostConstruct;
+import mx.edu.utez.rete.estructuradatos.BusquedaBinaria;
+import mx.edu.utez.rete.estructuradatos.Cola;
 import mx.edu.utez.rete.estructuradatos.ListaEnlazada;
+import mx.edu.utez.rete.estructuradatos.Pila;
 import mx.edu.utez.rete.model.Estudiante;
 import mx.edu.utez.rete.model.Inscripcion;
 import mx.edu.utez.rete.model.Taller;
@@ -23,6 +26,8 @@ public class TallerService {
 
     private final ListaEnlazada<Taller> talleres = new ListaEnlazada<>();
     private final ListaEnlazada<Inscripcion> inscripciones = new ListaEnlazada<>();
+    private final Pila<String> historialMovimientos = new Pila<>();
+    private final Cola<String> colaEspera = new Cola<>();
 
     public TallerService(TallerRepository tallerRepository,
                          InscripcionRepository inscripcionRepository,
@@ -41,63 +46,81 @@ public class TallerService {
             tallerRepository.save(new Taller(null, "Canto", "Vocalización y ensamble", "Prof. Luis", "Viernes", LocalTime.of(13, 0), LocalTime.of(15, 0), "Auditorio", "/img/talleres/canto-1.png", 10, 6, true));
         }
 
-        for (Taller t : tallerRepository.findAll()) {
-            if ("Canto".equalsIgnoreCase(t.getNombreTaller()) &&
-                    (t.getImagen() == null || t.getImagen().isBlank())) {
-                t.setImagen("/img/talleres/canto-1.png");
-                tallerRepository.save(t);
+        for (Taller taller : tallerRepository.findAll()) {
+            if ("Canto".equalsIgnoreCase(taller.getNombreTaller()) &&
+                    (taller.getImagen() == null || taller.getImagen().isBlank())) {
+                taller.setImagen("/img/talleres/canto-1.png");
+                tallerRepository.save(taller);
             }
-            talleres.insertar(t);
+            talleres.insertar(taller);
         }
-        for (Inscripcion i : inscripcionRepository.findAll()) {
-            inscripciones.insertar(i);
+        for (Inscripcion inscripcion : inscripcionRepository.findAll()) {
+            inscripciones.insertar(inscripcion);
         }
+        historialMovimientos.push("Sistema iniciado: " + talleres.getTamanio() + " talleres cargados en memoria");
     }
 
     public List<Taller> obtenerCatalogo(String busqueda, String ordenarPor) {
-        ListaEnlazada<Taller> filtrados = talleres.filtrar(t -> t.isActivo() &&
+        ListaEnlazada<Taller> filtrados = talleres.filtrar(taller -> taller.isActivo() &&
                 (busqueda == null || busqueda.isBlank() ||
-                        t.getNombreTaller().toLowerCase().contains(busqueda.toLowerCase())));
+                        taller.getNombreTaller().toLowerCase().contains(busqueda.toLowerCase())));
 
         if ("nombre".equalsIgnoreCase(ordenarPor)) {
             filtrados.ordenar(Comparator.comparing(Taller::getNombreTaller));
         } else if ("cupo".equalsIgnoreCase(ordenarPor)) {
-            filtrados.ordenar(Comparator.comparingInt(t -> (t.getCupoMaximo() - t.getInscritosActuales())));
+            filtrados.ordenar(Comparator.comparingInt(taller -> (taller.getCupoMaximo() - taller.getInscritosActuales())));
         }
         return filtrados.toList();
     }
 
+    // Ordena por ID con Burbuja y aplica Busqueda Binaria
+    public Taller buscarTallerPorIdBinario(int idTaller) {
+        ListaEnlazada<Taller> copiaOrdenada = talleres.filtrar(taller -> taller.getIdTaller() != null);
+        Comparator<Taller> porId = Comparator.comparingInt(Taller::getIdTaller);
+        copiaOrdenada.ordenar(porId);
+
+        Taller clave = new Taller();
+        clave.setIdTaller(idTaller);
+
+        return BusquedaBinaria.buscar(copiaOrdenada.toList(), clave, porId);
+    }
+
     public String inscribirAlumno(int idEstudiante, int idTaller) {
-        // 1. Validar que el alumno no tenga ya un taller activo (Regla: máximo 1 taller a la vez)
         Inscripcion inscripcionActiva = inscripciones.buscar(
-                i -> i.getIdEstudiante() == idEstudiante && "Confirmada".equalsIgnoreCase(i.getEstado())
+                inscripcion -> inscripcion.getIdEstudiante() == idEstudiante && "Confirmada".equalsIgnoreCase(inscripcion.getEstado())
         );
         if (inscripcionActiva != null) {
-            Taller tallerActual = talleres.buscar(t -> t.getIdTaller().equals(inscripcionActiva.getIdTaller()));
+            Taller tallerActual = buscarTallerPorIdBinario(inscripcionActiva.getIdTaller());
             String nombreActual = (tallerActual != null) ? tallerActual.getNombreTaller() : "otro taller";
-            return "ERROR: Ya estás inscrito en " + nombreActual + ". Solo puedes cursar un taller a la vez; cancélalo primero si deseas cambiar.";
+            return "Hay un error porque ya estas inscrito en " + nombreActual + ". Solo puedes cursar un taller a la vez";
         }
 
-        // 2. Validar existencia, estado y cupo del taller destino
-        Taller tallerDestino = talleres.buscar(t -> t.getIdTaller() == idTaller);
+        // Buscar taller usando Busqueda Binaria
+        Taller tallerDestino = buscarTallerPorIdBinario(idTaller);
         if (tallerDestino == null || !tallerDestino.isActivo()) {
-            return "ERROR: El taller no existe o no está activo.";
-        }
-        if ("lleno".equals(tallerDestino.getEstadoCupo())) {
-            return "ERROR: El taller ya alcanzó su cupo máximo.";
+            return " El taller no existe o no esta activo :(";
         }
 
-        // 3. Actualizar cupo en ListaEnlazada y en MySQL
+        // Si el taller esta lleno, ponemos al estudiante en la cola de espera
+        if ("lleno".equals(tallerDestino.getEstadoCupo())) {
+            Estudiante estudiante = estudianteRepository.findById(idEstudiante).orElse(null);
+            String nombreEst = (estudiante != null) ? estudiante.getNombre() + " (" + estudiante.getMatricula() + ")" : "Estudiante #" + idEstudiante;
+            String turno = nombreEst + " -> Taller: " + tallerDestino.getNombreTaller();
+            colaEspera.encolar(turno);
+            historialMovimientos.push("Cola de espera: " + turno);
+            return "El taller ya alcanzo su cupo maximo. Te agregamos a la cola de espera en el turno: " + colaEspera.getTamanio() + " :D";
+        }
+
         tallerDestino.setInscritosActuales(tallerDestino.getInscritosActuales() + 1);
         tallerRepository.save(tallerDestino);
 
-        // 4. Guardar inscripción con folio único
         String folio = "RETE-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         Inscripcion nueva = new Inscripcion(null, folio, idEstudiante, idTaller, LocalDateTime.now(), "Confirmada");
         Inscripcion guardada = inscripcionRepository.save(nueva);
         inscripciones.insertar(guardada);
 
-        return "OK: Inscripción confirmada con folio " + folio;
+        historialMovimientos.push("Inscripción: Estudiante #" + idEstudiante + " en " + tallerDestino.getNombreTaller() + " (" + folio + ")");
+        return "Inscripcion confirmada con folio " + folio;
     }
 
     public List<Map<String, Object>> obtenerInscripcionesAlumno(int idEstudiante) {
@@ -105,22 +128,23 @@ public class TallerService {
         Estudiante alumno = estudianteRepository.findById(idEstudiante).orElse(null);
         List<Map<String, Object>> resultado = new ArrayList<>();
 
-        for (Inscripcion insc : delAlumno.toList()) {
-            Taller t = talleres.buscar(taller -> taller.getIdTaller().equals(insc.getIdTaller()));
+        for (Inscripcion inscripcion : delAlumno.toList()) {
+            Taller taller = buscarTallerPorIdBinario(inscripcion.getIdTaller());
             Map<String, Object> detalle = new HashMap<>();
-            detalle.put("idInscripcion", insc.getIdInscripcion());
-            detalle.put("folio", insc.getFolio());
-            detalle.put("estado", insc.getEstado());
-            detalle.put("fechaInscripcion", insc.getFechaInscripcion().toString());
+            detalle.put("idInscripcion", inscripcion.getIdInscripcion());
+            detalle.put("idTaller", inscripcion.getIdTaller());
+            detalle.put("folio", inscripcion.getFolio());
+            detalle.put("estado", inscripcion.getEstado());
+            detalle.put("fechaInscripcion", inscripcion.getFechaInscripcion().toString());
             detalle.put("nombreAlumno", alumno != null ? alumno.getNombre() : "Estudiante");
             detalle.put("matricula", alumno != null ? alumno.getMatricula() : "");
 
-            if (t != null) {
-                detalle.put("nombreTaller", t.getNombreTaller());
-                detalle.put("instructor", t.getInstructor());
-                detalle.put("imagen", t.getImagen());
-                detalle.put("horario", t.getDia() + " de " + t.getHoraInicio() + " a " + t.getHoraFin());
-                detalle.put("aula", t.getAula());
+            if (taller != null) {
+                detalle.put("nombreTaller", taller.getNombreTaller());
+                detalle.put("instructor", taller.getInstructor());
+                detalle.put("imagen", taller.getImagen());
+                detalle.put("horario", taller.getDia() + " de " + taller.getHoraInicio() + " a " + taller.getHoraFin());
+                detalle.put("aula", taller.getAula());
             }
             resultado.add(detalle);
         }
@@ -128,28 +152,29 @@ public class TallerService {
     }
 
     public String cancelarInscripcion(int idInscripcion, int idEstudiante) {
-        Inscripcion insc = inscripciones.buscar(
+        Inscripcion inscripcion = inscripciones.buscar(
                 i -> i.getIdInscripcion() == idInscripcion &&
                         i.getIdEstudiante() == idEstudiante &&
                         "Confirmada".equalsIgnoreCase(i.getEstado())
         );
 
-        if (insc == null) {
-            return "ERROR: No se encontró una inscripción activa para cancelar.";
+        if (inscripcion == null) {
+            return "No se encontró una inscripción activa para cancelar";
         }
 
-        // Cambiar estado a Cancelada en memoria y MySQL
-        insc.setEstado("Cancelada");
-        inscripcionRepository.save(insc);
+        inscripcion.setEstado("Cancelada");
+        inscripcionRepository.save(inscripcion);
 
-        // Liberar el cupo del taller inmediatamente
-        Taller taller = talleres.buscar(t -> t.getIdTaller().equals(insc.getIdTaller()));
+        Taller taller = buscarTallerPorIdBinario(inscripcion.getIdTaller());
+        String nombreTaller = "Taller #" + inscripcion.getIdTaller();
         if (taller != null && taller.getInscritosActuales() > 0) {
             taller.setInscritosActuales(taller.getInscritosActuales() - 1);
             tallerRepository.save(taller);
+            nombreTaller = taller.getNombreTaller();
         }
 
-        return "OK: Inscripción cancelada. El cupo ha sido liberado y ya puedes elegir otro taller.";
+        historialMovimientos.push("Cancelacion: Estudiante #" + idEstudiante + " libero un lugar en " + nombreTaller);
+        return "Inscripción cancelada, el cupo ha sido liberado y ya puedes elegir otro taller";
     }
 
     public List<Taller> obtenerTodosParaAdmin() {
@@ -159,14 +184,13 @@ public class TallerService {
     public String guardarTaller(Taller datos) {
         datos.setImagen(normalizarImagen(datos.getImagen()));
         if (datos.getCupoMaximo() <= 0) {
-            return "ERROR: El cupo máximo debe ser mayor a cero.";
+            return "El cupo maximo debe ser mayor a cero";
         }
         if (datos.getHoraInicio() == null || datos.getHoraFin() == null ||
                 !datos.getHoraInicio().isBefore(datos.getHoraFin())) {
-            return "ERROR: La hora de inicio debe ser anterior a la hora de fin.";
+            return "La hora de inicio debe ser anterior a la hora de fin";
         }
 
-        // Regla 2.1 del DFR: evitar cruce de horarios para el mismo instructor usando ListaEnlazada
         Taller cruceInstructor = talleres.buscar(t ->
                 (datos.getIdTaller() == null || !t.getIdTaller().equals(datos.getIdTaller())) &&
                         t.isActivo() &&
@@ -177,26 +201,25 @@ public class TallerService {
         );
 
         if (cruceInstructor != null) {
-            return "ERROR: El instructor " + datos.getInstructor() + " ya imparte '" +
-                    cruceInstructor.getNombreTaller() + "' en ese horario.";
+            return "El instructor " + datos.getInstructor() + " ya imparte " +
+                    cruceInstructor.getNombreTaller() + " en ese horario";
         }
 
         if (datos.getIdTaller() == null) {
-            // Creación de taller nuevo
             datos.setInscritosActuales(0);
             datos.setActivo(true);
             Taller guardado = tallerRepository.save(datos);
             talleres.insertar(guardado);
-            return "OK: Taller creado correctamente.";
+            historialMovimientos.push("Admin crea taller: " + guardado.getNombreTaller());
+            return "Taller creado correctamente";
         } else {
-            // Edición de taller existente
-            Taller existente = talleres.buscar(t -> t.getIdTaller().equals(datos.getIdTaller()));
+            Taller existente = buscarTallerPorIdBinario(datos.getIdTaller());
             if (existente == null) {
-                return "ERROR: No se encontró el taller a editar.";
+                return "No se encontro el taller a editar";
             }
             if (datos.getCupoMaximo() < existente.getInscritosActuales()) {
-                return "ERROR: El nuevo cupo no puede ser menor a los alumnos ya inscritos (" +
-                        existente.getInscritosActuales() + ").";
+                return "El nuevo cupo no puede ser menor a los alumnos ya inscritos (" +
+                        existente.getInscritosActuales() + ")";
             }
 
             existente.setNombreTaller(datos.getNombreTaller());
@@ -211,7 +234,8 @@ public class TallerService {
             existente.setActivo(datos.isActivo());
 
             tallerRepository.save(existente);
-            return "OK: Taller actualizado correctamente.";
+            historialMovimientos.push("Admin edito taller: " + existente.getNombreTaller());
+            return "Taller actualizado correctamente";
         }
     }
 
@@ -224,16 +248,18 @@ public class TallerService {
                 i -> i.getIdTaller() == idTaller && "Confirmada".equalsIgnoreCase(i.getEstado())
         );
         if (tieneActivos != null) {
-            return "ERROR: No puedes eliminar un taller con alumnos inscritos activos. Edítalo y desactívalo en su lugar.";
+            return "No puedes eliminar un taller con alumnos inscritos activos. Edítalo y desactívalo en su lugar";
         }
 
         boolean eliminado = talleres.eliminar(t -> t.getIdTaller() == idTaller);
         if (!eliminado) {
-            return "ERROR: Taller no encontrado.";
+            return "Taller no encontrado.";
         }
         tallerRepository.deleteById(idTaller);
-        return "OK: Taller eliminado del sistema.";
+        historialMovimientos.push("Admin eliminó taller #" + idTaller);
+        return "Taller eliminado del sistema.";
     }
+
 
     public List<Map<String, Object>> obtenerListaAsistencia(int idTaller) {
         ListaEnlazada<Inscripcion> inscritosTaller = inscripciones.filtrar(
@@ -241,15 +267,33 @@ public class TallerService {
         );
         List<Map<String, Object>> lista = new ArrayList<>();
 
-        for (Inscripcion insc : inscritosTaller.toList()) {
-            Estudiante est = estudianteRepository.findById(insc.getIdEstudiante()).orElse(null);
+        for (Inscripcion inscripcion : inscritosTaller.toList()) {
+            Estudiante estudiante = estudianteRepository.findById(inscripcion.getIdEstudiante()).orElse(null);
             Map<String, Object> fila = new HashMap<>();
-            fila.put("folio", insc.getFolio());
-            fila.put("matricula", est != null ? est.getMatricula() : "N/A");
-            fila.put("nombre", est != null ? est.getNombre() : "Desconocido");
-            fila.put("gradoGrupo", est != null ? est.getGradoGrupo() : "N/A");
+            fila.put("folio", inscripcion.getFolio());
+            fila.put("matricula", estudiante != null ? estudiante.getMatricula() : "N/A");
+            fila.put("nombre", estudiante != null ? estudiante.getNombre() : "Desconocido");
+            fila.put("gradoGrupo", estudiante != null ? estudiante.getGradoGrupo() : "N/A");
             lista.add(fila);
         }
         return lista;
+    }
+
+    // Métodos para consultar la Pila (LIFO) y la Cola (FIFO)
+    public List<String> obtenerHistorial() {
+        return historialMovimientos.toList();
+    }
+
+    public List<String> obtenerColaEspera() {
+        return colaEspera.toList();
+    }
+
+    public String atenderSiguienteEnCola() {
+        String atendido = colaEspera.desencolar();
+        if (atendido == null) {
+            return "La cola de espera está vacia.";
+        }
+        historialMovimientos.push("Atendido en cola de espera: " + atendido);
+        return "Turno atendido -> " + atendido;
     }
 }
