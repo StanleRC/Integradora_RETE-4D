@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Detalle del Taller (Docente/Admin)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #f4f4f4; min-height: 100vh; }
+        main { max-width: 1100px; margin: 0 auto; padding: 22px 24px 48px; }
+
+        .barra-superior { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+        .volver { color: #111; text-decoration: none; font-size: 15px; }
+        .volver:hover { text-decoration: underline; }
+        .etiqueta-consulta { background: #e3e3e3; color: #555; font-size: 12px; padding: 5px 14px; border-radius: 6px; }
+
+        .detalle {
+            background: #fff; border-radius: 18px; box-shadow: 0 3px 10px rgba(0,0,0,.3);
+            padding: 32px 36px;
+            display: grid; grid-template-columns: minmax(240px, 300px) 1fr; gap: 0;
+        }
+
+        /* ----- Galería ----- */
+        .galeria { padding-right: 36px; border-right: 1px solid #e2e2e2; }
+        .principal { aspect-ratio: 1 / 1.1; background: linear-gradient(135deg, #0f7f8f, #0b3a63); overflow: hidden; }
+        .principal img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .miniaturas { display: flex; gap: 14px; margin-top: 12px; }
+        .miniaturas button {
+            width: 56px; height: 56px; padding: 0; border: 2px solid transparent;
+            background: linear-gradient(135deg, #0f7f8f, #0b3a63); cursor: pointer; overflow: hidden;
+        }
+        .miniaturas button.activa { border-color: var(--turquesa); }
+        .miniaturas img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        /* ----- Información ----- */
+        .info { padding-left: 36px; }
+        .estado-fila { display: flex; justify-content: flex-end; align-items: center; gap: 10px; font-size: 12px; color: #666; }
+        .badge { font-size: 12px; font-weight: 600; padding: 3px 12px; border-radius: 6px; }
+        .badge.activo { background: #a9ebdd; color: #0b4a3b; }
+        .badge.lleno { background: #ffc66b; color: #6b4300; }
+        .badge.inactivo { background: #e0e0e0; color: #444; }
+        .info h2 { margin: 6px 0 22px; font-size: clamp(28px, 3.6vw, 40px); font-weight: 800; color: var(--azul); line-height: 1.1; }
+
+        .dato { display: flex; gap: 14px; align-items: flex-start; margin: 0 0 16px; font-size: 16px; line-height: 1.35; }
+        .dato svg { width: 24px; height: 24px; flex: none; stroke: var(--turquesa); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; margin-top: 1px; }
+        .dato b { font-weight: 700; }
+
+        .barra { height: 10px; background: #d9d9d9; border-radius: 99px; overflow: hidden; margin: 2px 0 26px; }
+        .barra span { display: block; height: 100%; background: #00a9a5; border-radius: 99px; }
+
+        .botones { display: flex; gap: 14px; flex-wrap: wrap; }
+        .botones .btn { height: 44px; font-size: 14px; text-decoration: none; box-shadow: none; padding: 0 32px; border-radius: 10px; }
+        .btn-contorno { background: #fff; color: var(--azul); border: 1px solid var(--azul); }
+        .btn-contorno:hover { background: #eef3f7; }
+
+        @media (max-width: 800px) {
+            .detalle { grid-template-columns: 1fr; padding: 22px; }
+            .galeria { padding-right: 0; border-right: 0; padding-bottom: 24px; }
+            .info { padding-left: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+
+    <button class="menu-btn" id="btn-menu" aria-label="Abrir menú" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="menu-nav" id="menu-nav" aria-label="Menú principal">
+        <div class="menu-usuario">
+            <strong id="menu-nombre">Mauro Bahena Castro</strong>
+            <span id="menu-rol">Administrador</span>
+        </div>
+        <ul>
+            <li><a href="perfil-admin.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+                Mi perfil</a></li>
+            <li><a href="talleres-admin.html">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                Mis talleres</a></li>
+            <li><a href="registrar-taller.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                Registrar taller</a></li>
+        </ul>
+        <div class="menu-salir-wrap">
+            <button type="button" class="menu-salir" onclick="cerrarSesion()">
+                <svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>
+                Cerrar sesión
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main>
+    <div class="barra-superior">
+        <a class="volver" href="talleres-admin.html" id="btn-anterior">← Anterior</a>
+        <span class="etiqueta-consulta">Vista de consulta docente</span>
+    </div>
+
+    <!-- LÓGICA: el id del taller viene en la URL, ej. detalle-taller-admin.html?id=4 -->
+    <article class="detalle" id="detalle-taller" data-id-taller="">
+
+        <!-- ===== Galería ===== -->
+        <section class="galeria">
+            <div class="principal">
+                <img id="taller-imagen" src="img/talleres/canto-1.jpg" alt="Foto principal del taller"
+                     onerror="this.style.display='none'">
+            </div>
+            <div class="miniaturas" id="taller-miniaturas">
+                <button class="activa" onclick="cambiarImagen(this)" data-src="img/talleres/canto-1.jpg" aria-label="Foto 1">
+                    <img src="img/talleres/canto-1.jpg" alt="" onerror="this.style.display='none'">
+                </button>
+                <button onclick="cambiarImagen(this)" data-src="img/talleres/canto-2.jpg" aria-label="Foto 2">
+                    <img src="img/talleres/canto-2.jpg" alt="" onerror="this.style.display='none'">
+                </button>
+                <button onclick="cambiarImagen(this)" data-src="img/talleres/canto-3.jpg" aria-label="Foto 3">
+                    <img src="img/talleres/canto-3.jpg" alt="" onerror="this.style.display='none'">
+                </button>
+            </div>
+        </section>
+
+        <!-- ===== Información ===== -->
+        <section class="info">
+            <div class="estado-fila">
+                <span class="badge activo" id="taller-estado">Activo</span>
+                <span>ID Taller: #<span id="taller-id">04</span></span>
+            </div>
+
+            <h2 id="taller-nombre">Taller de canto individual</h2>
+
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+                <span><b>Instructor:</b> <b id="taller-instructor">Mtra. Carmen Giles</b></span>
+            </p>
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>
+                <span><b>Descripción:</b> <span id="taller-descripcion">Desarrolla tus habilidades de vocalización, técnica respiratoria y proyección escénica.</span></span>
+            </p>
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                <span><b>Día y horario:</b> <span id="taller-horario">Miércoles • 15:00 - 17:00</span></span>
+            </p>
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+                <span><b>Aula:</b> <span id="taller-aula">Sala Cultural 1</span></span>
+            </p>
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="3"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 14c3 0 6 1.5 6 5"/></svg>
+                <span><b>Ocupación y cupo:</b> <span id="taller-ocupacion">17 / 20 inscritos (3 lugares disponibles)</span></span>
+            </p>
+            <!-- LÓGICA: el ancho de la barra = inscritos / cupoMaximo * 100 -->
+            <div class="barra"><span id="taller-barra" style="width:85%"></span></div>
+
+            <div class="botones">
+                <button type="button" class="btn btn-contorno" id="btn-contactar" onclick="contactarInstructor()">Contactar instructor</button>
+                <a class="btn btn-primario" href="talleres-admin.html" id="btn-volver-catalogo">Volver al catálogo</a>
+            </div>
+        </section>
+    </article>
+</main>
+
+<script src="js/rete.js"></script>
+<script>
+    // ===== Galería (solo interfaz) =====
+    function cambiarImagen(boton) {
+        document.getElementById('taller-imagen').style.display = '';
+        document.getElementById('taller-imagen').src = boton.dataset.src;
+        document.querySelectorAll('#taller-miniaturas button').forEach(b => b.classList.remove('activa'));
+        boton.classList.add('activa');
+    }
+
+    // ===== Lógica pendiente =====
+    function cargarTaller() {
+        // TODO: const id = new URLSearchParams(location.search).get('id');
+        //       fetch del taller y rellenar #taller-id, #taller-nombre, #taller-instructor,
+        //       #taller-descripcion, #taller-horario, #taller-aula, #taller-ocupacion
+        //       ("X / Y inscritos (Z lugares disponibles)") y la galería.
+        //       Barra: #taller-barra.style.width = (inscritos / cupoMaximo * 100) + '%'.
+        //       #taller-estado: clase "activo" y texto "Activo", o "lleno" / "Cupo Lleno", o "inactivo".
+    }
+
+    function contactarInstructor() {
+        // TODO: abrir correo al instructor (location.href = 'mailto:...') o mostrar sus datos de contacto.
+    }
+
+    cargarTaller();
+</script>
+</body>
+</html>
