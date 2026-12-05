@@ -21,9 +21,9 @@ public class Taller {
 
     private String nombreTaller;
 
-    private String instructor;
-
     private String descripcion;
+
+    private String instructor;
 
     private String dia; //Lunes, Martes etc
 

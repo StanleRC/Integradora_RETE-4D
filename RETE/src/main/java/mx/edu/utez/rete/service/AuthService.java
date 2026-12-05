@@ -28,19 +28,23 @@ public class AuthService {
 
     @PostConstruct
     public void inicializarUsuarios() {
-        // Aqui se precargan usuarios de prueba en la base de datos
+        // Aqui se preecargan usuarios de prueba en la base de datos
         if (estudianteRepository.count() == 0) {
+
             estudianteRepository.save(new Estudiante(
                     null, "Stanle Reyes Casimiro", "20253ds108",
                     "20253ds108@utez.edu.mx", "4D", "1234", "ESTUDIANTE"
             ));
+
         }
 
-        // Aqui se precarga un administrador de prueba en la base de datos
+        // Aqui se preecarga un administrador de prueba en la base de datos
         if (administradorRepository.count() == 0) {
+
             administradorRepository.save(new Administrador(
                     null, "Coordinador de Talleres", "admin@utez.edu.mx", "admin123", "ADMIN"
             ));
+
         }
 
         // Aqui se cargan los usuarios de la base de datos a las listas enlazadas
@@ -64,11 +68,12 @@ public class AuthService {
 
         String idLimpio = identificador.trim();
 
-        // Buscar primero en la ListaEnlazada de Estudiantes
+        // Buscar primero en la ListaEnlazada de estudiantes
         Estudiante estEncontrado = estudiantes.buscar(estudiante ->
                 (estudiante.getMatricula().equalsIgnoreCase(idLimpio) ||
                         estudiante.getCorreo().equalsIgnoreCase(idLimpio)) &&
                         estudiante.getPassword().equals(contrasena)
+
         );
 
         if (estEncontrado != null) {
@@ -81,13 +86,14 @@ public class AuthService {
             return respuesta;
         }
 
-        // Si no es estudiante buscar en la ListaEnlazada de Administradores
+        // Si no es estudiante buscar en la ListaEnlazada de ADMIN
         Administrador adminEncontrado = administradores.buscar(admin ->
                 admin.getCorreo().equalsIgnoreCase(idLimpio) &&
                         admin.getPassword().equals(contrasena)
         );
 
         if (adminEncontrado != null) {
+
             respuesta.put("exito", true);
             respuesta.put("mensaje", "Bienvenido, " + adminEncontrado.getNombreCompleto());
             respuesta.put("id", adminEncontrado.getId());
@@ -95,29 +101,36 @@ public class AuthService {
             respuesta.put("correo", adminEncontrado.getCorreo());
             respuesta.put("rol", adminEncontrado.getRol());
             return respuesta;
+
         }
 
         respuesta.put("exito", false);
         respuesta.put("mensaje", "Credenciales incorrectas.");
         return respuesta;
+
     }
 
     public Map<String, Object> registrar(Estudiante nuevo) {
+
         Map<String, Object> respuesta = new HashMap<>();
 
         if (nuevo.getNombre() == null || nuevo.getNombre().isBlank() ||
                 nuevo.getMatricula() == null || nuevo.getMatricula().isBlank() ||
                 nuevo.getCorreo() == null || nuevo.getCorreo().isBlank() ||
                 nuevo.getPassword() == null || nuevo.getPassword().isBlank()) {
+
             respuesta.put("exito", false);
             respuesta.put("mensaje", "Todos los campos obligatorios deben llenarse.");
             return respuesta;
+
         }
 
         if (!nuevo.getCorreo().toLowerCase().endsWith("@utez.edu.mx")) {
+
             respuesta.put("exito", false);
             respuesta.put("mensaje", "Debes usar un correo institucional (@utez.edu.mx).");
             return respuesta;
+
         }
 
         Estudiante duplicado = estudiantes.buscar(estudiante ->
@@ -126,9 +139,11 @@ public class AuthService {
         );
 
         if (duplicado != null) {
+
             respuesta.put("exito", false);
             respuesta.put("mensaje", "La matrícula o el correo ya están registrados.");
             return respuesta;
+
         }
 
         nuevo.setIdEstudiante(null);
@@ -140,17 +155,21 @@ public class AuthService {
         respuesta.put("exito", true);
         respuesta.put("mensaje", "Registro exitoso. Ya puedes iniciar sesión.");
         return respuesta;
+
     }
 
     public Map<String, Object> registrarAdministrador(Administrador nuevo) {
+
         Map<String, Object> respuesta = new HashMap<>();
 
         if (nuevo.getNombreCompleto() == null || nuevo.getNombreCompleto().isBlank() ||
                 nuevo.getCorreo() == null || nuevo.getCorreo().isBlank() ||
                 nuevo.getPassword() == null || nuevo.getPassword().isBlank()) {
+
             respuesta.put("exito", false);
             respuesta.put("mensaje", "Nombre completo, correo y contraseña son obligatorios.");
             return respuesta;
+
         }
 
         Administrador duplicado = administradores.buscar(admin ->
@@ -158,14 +177,18 @@ public class AuthService {
         );
 
         if (duplicado != null) {
+
             respuesta.put("exito", false);
             respuesta.put("mensaje", "Ya existe un administrador registrado con ese correo.");
             return respuesta;
+
         }
 
         nuevo.setId(null);
         if (nuevo.getRol() == null || nuevo.getRol().isBlank()) {
+
             nuevo.setRol("ADMIN");
+
         }
 
         Administrador guardado = administradorRepository.save(nuevo);
@@ -174,6 +197,7 @@ public class AuthService {
         respuesta.put("exito", true);
         respuesta.put("mensaje", "Administrador registrado correctamente.");
         return respuesta;
+
     }
 
     public List<Administrador> listarAdministradores() {

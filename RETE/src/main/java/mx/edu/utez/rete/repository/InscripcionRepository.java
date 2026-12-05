@@ -13,4 +13,5 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
             Integer idEstudiante,
             String estadoExcluido
     );
+
 }
