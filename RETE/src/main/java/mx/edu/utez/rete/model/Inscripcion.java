@@ -21,7 +21,11 @@ public class Inscripcion {
     private String folio;
 
     private Integer idEstudiante;
+
     private Integer idTaller;
+
     private LocalDateTime fechaInscripcion;
+
     private String estado;
+
 }

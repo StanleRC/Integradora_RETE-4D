@@ -22,5 +22,7 @@ public class Administrador {
     private String correo;
 
     private String password;
-    private String rol; // esto solo acepta ADMIN
+
+    private String rol;
+    // esto solo es para el ADMIN
 }

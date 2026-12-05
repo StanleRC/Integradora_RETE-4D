@@ -25,6 +25,9 @@ public class Estudiante {
     private String correo;
 
     private String gradoGrupo;
+
     private String password;
-    private String rol; // Este campo es para el valor de ESTUDIANTE
+
+    private String rol;
+    // Este campo es para el ESTUDIANTE
 }
