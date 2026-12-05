@@ -25,4 +25,5 @@ public class Administrador {
 
     private String rol;
     // esto solo es para el ADMIN
+
 }
