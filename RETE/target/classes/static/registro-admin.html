@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Registrar Administrador</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #fff; min-height: 100vh; }
+        main { padding: 48px 16px 56px; }
+
+        .tarjeta {
+            max-width: 780px; margin: 0 auto;
+            background: #eff0ef; border-radius: 12px;
+            box-shadow: 0 3px 10px rgba(0,0,0,.3);
+            padding: 26px 40px 32px;
+        }
+        h2 { margin: 0 0 22px; text-align: center; font-size: 26px; font-weight: 700; color: #6b6b6b; }
+
+        form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; }
+        label { display: block; font-size: 14px; color: #555; margin-bottom: 6px; }
+        input, select {
+            width: 100%; height: 46px;
+            border: 1px solid #cfcfcf; border-radius: 10px; background: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,.2);
+            font: inherit; font-size: 15px; color: #222; padding: 0 14px;
+        }
+        select {
+            appearance: none; cursor: pointer; padding-right: 40px;
+            background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center;
+        }
+        select:invalid { color: #aaa; }
+
+        .botones { grid-column: 1 / -1; display: flex; justify-content: space-between; padding: 12px 10px 0; }
+        .botones .btn { min-width: 150px; height: 44px; font-size: 14px; text-decoration: none; }
+
+        @media (max-width: 640px) {
+            form { grid-template-columns: 1fr; }
+            .tarjeta { padding: 22px 20px 26px; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+</header>
+
+<main>
+    <section class="tarjeta">
+        <h2>Registrar administrador</h2>
+
+        <form id="form-registro-admin" onsubmit="registrarAdmin(event)">
+            <!-- Columna izquierda -->
+            <div>
+                <label for="reg-nombre">Nombre(s)</label>
+                <input type="text" id="reg-nombre" name="nombre" required>
+            </div>
+            <!-- Columna derecha -->
+            <div>
+                <label for="reg-pass">Contraseña</label>
+                <input type="password" id="reg-pass" name="password" required>
+            </div>
+
+            <div>
+                <label for="reg-ap-paterno">Apellido paterno</label>
+                <input type="text" id="reg-ap-paterno" name="apellidoPaterno" required>
+            </div>
+            <div>
+                <label for="reg-pass2">Confirme la contraseña</label>
+                <input type="password" id="reg-pass2" name="confirmarPassword" required>
+            </div>
+
+            <div>
+                <label for="reg-ap-materno">Apellido materno</label>
+                <input type="text" id="reg-ap-materno" name="apellidoMaterno" required>
+            </div>
+            <div>
+                <label for="reg-telefono">Ingrese su teléfono</label>
+                <input type="tel" id="reg-telefono" name="telefono" required>
+            </div>
+
+            <div>
+                <label for="reg-correo">Correo</label>
+                <input type="email" id="reg-correo" name="correo" required>
+            </div>
+            <div>
+                <label for="reg-rol">Ingrese su rol</label>
+                <select id="reg-rol" name="rol" required>
+                    <option value="" disabled selected>Ej. Instructor</option>
+                    <option>Instructor</option>
+                    <option>Docente</option>
+                    <option>Administrador</option>
+                </select>
+            </div>
+
+            <div class="botones">
+                <a class="btn btn-secundario" href="login-admin.html" id="btn-cancelar">Cancelar</a>
+                <button type="submit" class="btn btn-primario" id="btn-registrar">Registrar</button>
+            </div>
+        </form>
+    </section>
+</main>
+
+<script>
+    // ===== Lógica pendiente =====
+    function registrarAdmin(e) {
+        e.preventDefault();
+        // El navegador ya valida los campos obligatorios (required) antes de llegar aquí.
+        // TODO: comprobar que #reg-pass y #reg-pass2 coincidan, armar el objeto con los campos
+        //       del formulario, fetch POST al backend (como registrarUsuario() de index.html),
+        //       alert(data.mensaje) y, si todo sale bien, ir a login-admin.html.
+    }
+</script>
+</body>
+</html>

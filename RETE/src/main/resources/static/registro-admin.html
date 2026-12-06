@@ -112,13 +112,38 @@
 </main>
 
 <script>
-    // ===== Lógica pendiente =====
-    function registrarAdmin(e) {
+    async function registrarAdmin(e) {
         e.preventDefault();
-        // El navegador ya valida los campos obligatorios (required) antes de llegar aquí.
-        // TODO: comprobar que #reg-pass y #reg-pass2 coincidan, armar el objeto con los campos
-        //       del formulario, fetch POST al backend (como registrarUsuario() de index.html),
-        //       alert(data.mensaje) y, si todo sale bien, ir a login-admin.html.
+        const nombre = document.getElementById('reg-nombre').value.trim();
+        const apPaterno = document.getElementById('reg-ap-paterno').value.trim();
+        const apMaterno = document.getElementById('reg-ap-materno').value.trim();
+        const correo = document.getElementById('reg-correo').value.trim();
+        const password = document.getElementById('reg-pass').value;
+        const confirmar = document.getElementById('reg-pass2').value;
+        const rol = document.getElementById('reg-rol').value;
+
+        if (password !== confirmar) {
+            alert('Las contraseñas no coinciden.');
+            return;
+        }
+
+        const nombreCompleto = `${nombre} ${apPaterno} ${apMaterno}`.replace(/\s+/g, ' ').trim();
+
+        try {
+            const res = await fetch('/api/auth/admin/registro', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nombreCompleto, correo, password, rol })
+            });
+            const data = await res.json();
+            alert(data.mensaje);
+
+            if (data.exito) {
+                window.location.href = 'login-admin.html';
+            }
+        } catch (err) {
+            alert('Error de conexión al registrar administrador.');
+        }
     }
 </script>
 </body>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Registrar Nuevo Taller</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #ebebeb; min-height: 100vh; }
+        main { padding: 40px 20px 56px; }
+
+        .tarjeta {
+            max-width: 840px; margin: 0 auto;
+            background: #fff; border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,.25);
+            padding: 34px 46px 40px;
+        }
+        .cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+        .cabecera h2 { margin: 0; font-size: 34px; font-weight: 800; }
+        .cabecera p { margin: 4px 0 24px; font-size: 15px; color: var(--gris-texto); }
+        .volver { color: #111; text-decoration: none; font-size: 15px; white-space: nowrap; margin-top: 10px; }
+        .volver:hover { text-decoration: underline; }
+
+        /* ----- Formulario (cuadrícula de 4 columnas) ----- */
+        form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px 24px; }
+        .c2 { grid-column: span 2; }
+        .c4 { grid-column: span 4; }
+        label { display: block; font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+        input[type="text"], input[type="number"], input[type="time"], select, textarea {
+            width: 100%; height: 48px;
+            border: 1px solid #d0d0d0; border-radius: 6px; background: #fff;
+            font: inherit; font-size: 15px; color: #222; padding: 0 16px;
+        }
+        input::placeholder, textarea::placeholder { color: #aaa; }
+        select {
+            appearance: none; cursor: pointer;
+            background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center;
+            padding-right: 42px;
+        }
+        select:invalid { color: #aaa; }
+        textarea { height: 130px; padding: 14px 16px; resize: vertical; }
+
+        /* ----- Estado (interruptor) ----- */
+        .estado-fila { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .interruptor { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; margin: 0; cursor: pointer; }
+        .interruptor input {
+            appearance: none; width: 46px; height: 27px; border-radius: 99px;
+            background: #bbb; position: relative; cursor: pointer; transition: background .2s; margin: 0;
+        }
+        .interruptor input::after {
+            content: ""; position: absolute; top: 3px; left: 3px;
+            width: 21px; height: 21px; border-radius: 50%; background: #fff; transition: left .2s;
+        }
+        .interruptor input:checked { background: var(--turquesa); }
+        .interruptor input:checked::after { left: 22px; }
+        .nota { font-size: 14px; color: #888; }
+
+        /* ----- Botones ----- */
+        .botones { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .botones .btn { width: 100%; height: 52px; border-radius: 10px; font-size: 17px; text-decoration: none; box-shadow: none; }
+        .btn-contorno { background: #fff; color: var(--turquesa-oscuro); border: 1px solid var(--turquesa); }
+        .btn-contorno:hover { background: #eef9fa; }
+
+        @media (max-width: 600px) {
+            .c2 { grid-column: span 4; }
+            .tarjeta { padding: 18px; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+
+    <button class="menu-btn" id="btn-menu" aria-label="Abrir menú" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="menu-nav" id="menu-nav" aria-label="Menú principal">
+        <div class="menu-usuario">
+            <strong id="menu-nombre">Mauro Bahena Castro</strong>
+            <span id="menu-rol">Administrador</span>
+        </div>
+        <ul>
+            <li><a href="talleres-admin.html">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                Mis talleres</a></li>
+            <li><a href="registrar-taller.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                Registrar taller</a></li>
+        </ul>
+        <div class="menu-salir-wrap">
+            <button type="button" class="menu-salir" onclick="cerrarSesion()">
+                <svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>
+                Cerrar sesión
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main>
+    <section class="tarjeta">
+        <div class="cabecera">
+            <div>
+                <h2 id="titulo-form">Registrar Nuevo Taller</h2>
+                <p>Los campos marcados con (*) son obligatorios</p>
+            </div>
+            <a class="volver" href="talleres-admin.html" id="btn-volver">← Volver</a>
+        </div>
+
+        <!-- Los name coinciden con los campos que ya usa el catálogo (nombreTaller, instructor, dia, etc.) -->
+        <form id="form-taller" onsubmit="guardarTaller(event)">
+            <div class="c2">
+                <label for="nombreTaller">*Nombre del taller</label>
+                <input type="text" id="nombreTaller" name="nombreTaller" placeholder="Ej. Taller de Robótica Básica" required>
+            </div>
+            <div class="c2">
+                <label for="instructor">*Instructor asignado</label>
+                <!-- LÓGICA: cargar las opciones con los instructores del backend -->
+                <select id="instructor" name="instructor" required>
+                    <option value="" disabled selected>Seleccionar instructor...</option>
+                </select>
+            </div>
+
+            <div class="c2">
+                <label for="dia">*Día</label>
+                <select id="dia" name="dia" required>
+                    <option value="" disabled selected>Ej. Lunes, Martes...</option>
+                    <option>Lunes</option>
+                    <option>Martes</option>
+                    <option>Miércoles</option>
+                    <option>Jueves</option>
+                    <option>Viernes</option>
+                    <option>Sábado</option>
+                    <option>Lunes y Miércoles</option>
+                    <option>Martes y Jueves</option>
+                </select>
+            </div>
+            <div>
+                <label for="horaInicio">*Hora de inicio</label>
+                <input type="time" id="horaInicio" name="horaInicio" value="14:00" required>
+            </div>
+            <div>
+                <label for="horaFin">*Hora de fin</label>
+                <input type="time" id="horaFin" name="horaFin" value="16:00" required>
+            </div>
+
+            <div class="c2">
+                <label for="aula">*Aula</label>
+                <input type="text" id="aula" name="aula" placeholder="Ej. Lab. Cómputo 2" required>
+            </div>
+            <div class="c2">
+                <label for="cupoMaximo">*Cupo máximo</label>
+                <input type="number" id="cupoMaximo" name="cupoMaximo" min="1" placeholder="Ej. 20" required>
+            </div>
+
+            <div class="c4">
+                <label for="descripcion">Descripción</label>
+                <textarea id="descripcion" name="descripcion" placeholder="Describe los objetivos y actividades del taller..."></textarea>
+            </div>
+
+            <div class="c4 estado-fila">
+                <label class="interruptor">
+                    <input type="checkbox" id="estado" name="estado" checked onchange="actualizarEstado()">
+                    <span id="estado-texto">Estado: Activo</span>
+                </label>
+                <span class="nota">Inscritos iniciales: 0 • ID automático</span>
+            </div>
+
+            <div class="c4 botones">
+                <a class="btn btn-contorno" href="talleres-admin.html" id="btn-cancelar">Cancelar</a>
+                <button type="submit" class="btn btn-primario" id="btn-registrar">Registrar Taller</button>
+            </div>
+        </form>
+    </section>
+</main>
+
+<script src="js/rete.js"></script>
+<script>
+    // Solo interfaz: cambia el texto del interruptor
+    function actualizarEstado() {
+        const activo = document.getElementById('estado').checked;
+        document.getElementById('estado-texto').textContent = 'Estado: ' + (activo ? 'Activo' : 'Inactivo');
+    }
+
+    // ===== Lógica pendiente =====
+    function cargarInstructores() {
+        // TODO: fetch de instructores y agregar <option value="nombre">nombre</option> a #instructor.
+    }
+
+    function cargarTallerParaEditar() {
+        // TODO: const id = new URLSearchParams(location.search).get('id');
+        //       Si hay id: fetch del taller, rellenar el formulario, cambiar #titulo-form a
+        //       "Editar Taller" y el texto de #btn-registrar a "Guardar cambios".
+    }
+
+    function guardarTaller(e) {
+        e.preventDefault();
+        // El navegador ya valida los campos obligatorios (required) antes de llegar aquí.
+        // TODO: validar que horaFin > horaInicio, armar el objeto con los campos del formulario,
+        //       enviarlo por fetch (POST para crear, PUT si es edición) y redirigir a talleres-admin.html.
+    }
+
+    cargarInstructores();
+    cargarTallerParaEditar();
+</script>
+</body>
+</html>

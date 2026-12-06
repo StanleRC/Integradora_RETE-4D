@@ -98,19 +98,39 @@
 </main>
 
 <script>
-    // ===== Lógica pendiente =====
     async function iniciarSesionAdmin(e) {
         e.preventDefault();
-        const correo = document.getElementById('login-correo').value;
+        const correo = document.getElementById('login-correo').value.trim();
         const password = document.getElementById('login-pass').value;
-        // TODO: igual que iniciarSesion() de index.html: fetch POST a /api/auth/login con
-        //       { identificador: correo, password }, alert(data.mensaje) y, si data.exito y el rol es
-        //       de administrador/docente, guardar sessionStorage 'usuario' y ir a talleres-admin.html.
+
+        try {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ identificador: correo, password })
+            });
+            const data = await res.json();
+
+            if (!data.exito) {
+                alert(data.mensaje || 'Credenciales incorrectas.');
+                return;
+            }
+
+            if (data.rol === 'ESTUDIANTE') {
+                alert('Esta cuenta pertenece a un estudiante. Inicia sesión desde el portal de alumnos.');
+                return;
+            }
+
+            sessionStorage.setItem('usuario', JSON.stringify(data));
+            window.location.href = 'talleres-admin.html';
+        } catch (err) {
+            alert('Error de conexión con el servidor.');
+        }
     }
 
     function olvidoPassword(e) {
         e.preventDefault();
-        alert('Para recuperar tu contraseña comunícate con el administrador.');
+        alert('Para recuperar tu contraseña comunícate con la coordinación de talleres.');
     }
 </script>
 </body>

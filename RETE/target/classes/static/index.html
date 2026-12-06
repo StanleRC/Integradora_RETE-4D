@@ -191,10 +191,7 @@
             <div class="pie-tarjeta">
                 <a href="#" onclick="alternarVista(true)">¿No tienes cuenta?</a>
                 <a href="#" onclick="modoAdministrador(event)">¿Eres administrador?</a>
-            </div>
 
-            <small class="usuarios-prueba">Usuarios de prueba: <b>20253ds108</b> / <b>1234</b> (Alumno) | <b>admin</b> / <b>admin123</b> (Admin)</small>
-        </div>
 
         <!Registro->
         <div id="seccion-registro" style="display:none;">
@@ -222,8 +219,9 @@
             </div>
         </div>
     </div>
+        </div>
+    </div>
 </main>
-
 <script>
     function mostrarSesion() {
         const usuario = JSON.parse(sessionStorage.getItem('usuario'));
@@ -274,7 +272,7 @@
         alert(data.mensaje);
         if (data.exito) {
             sessionStorage.setItem('usuario', JSON.stringify(data));
-            window.location.href = (data.rol === 'ADMIN') ? 'admin.html' : 'catalogo.html';
+            window.location.href = (data.rol === 'ADMIN') ? 'catalogo.html' : 'catalogo.html';
         }
     }
 

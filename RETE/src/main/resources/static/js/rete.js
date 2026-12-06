@@ -24,8 +24,14 @@
     if (usuario) {
         const nombre = document.getElementById('menu-nombre');
         const rol = document.getElementById('menu-rol');
-        if (nombre && usuario.nombre) nombre.textContent = usuario.nombre;
-        if (rol && usuario.rol) rol.textContent = (usuario.rol === 'ADMIN') ? 'Administrador' : 'Estudiante';
+        const datosUsuario = usuario.datos || usuario;
+        if (nombre && (datosUsuario.nombre || usuario.nombre)) {
+            nombre.textContent = datosUsuario.nombre || usuario.nombre;
+        }
+        if (rol && (datosUsuario.rol || usuario.rol)) {
+            const rolUsuario = datosUsuario.rol || usuario.rol;
+            rol.textContent = (rolUsuario === 'ADMIN') ? 'Administrador' : 'Estudiante';
+        }
     }
 })();
 

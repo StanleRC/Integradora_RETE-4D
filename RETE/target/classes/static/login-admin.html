@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Inicio de Sesión Administrador</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #fff; min-height: 100vh; color: var(--gris-texto); }
+        main { max-width: 500px; margin: 0 auto; padding: 22px 16px 48px; text-align: center; }
+
+        h2.titulo { margin: 0 0 18px; font-size: 21px; font-weight: 600; line-height: 1.25; }
+        h2.titulo strong { font-weight: 700; }
+
+        .avatar {
+            width: 96px; height: 96px; margin: 0 auto -48px;
+            position: relative; z-index: 1;
+            border-radius: 50%; background: #e6e6e6; border: 3px solid #d2d2d2;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .avatar svg { width: 58px; height: 58px; }
+
+        .tarjeta {
+            background: #f1f1f1; border: 1px solid #b9b9b9; border-radius: 18px;
+            box-shadow: 0 3px 8px rgba(0,0,0,.35);
+            padding: 66px 34px 24px;
+        }
+        label { display: block; font-weight: 700; font-size: 14px; margin: 14px 0 8px; }
+        .campo { position: relative; }
+        .campo svg {
+            position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+            width: 21px; height: 21px; stroke: #777; fill: none; stroke-width: 1.8;
+        }
+        input {
+            width: 100%; height: 46px;
+            border: 1px solid #cfcfcf; border-radius: 12px; background: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,.3);
+            font: inherit; font-size: 14px; color: #333;
+            padding: 0 44px; text-align: left;
+        }
+        input::placeholder { color: #aaa; }
+        .tarjeta .btn { margin-top: 24px; font-size: 14px; height: 42px; padding: 0 28px; }
+        .tarjeta a { color: var(--gris-texto); font-size: 13px; text-decoration: underline; }
+        .olvido { display: inline-block; margin-top: 20px; }
+        .pie-tarjeta { display: flex; justify-content: space-between; margin-top: 24px; }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+</header>
+
+<main>
+    <h2 class="titulo">Inscripción a talleres<br><strong>ADMINISTRADOR</strong></h2>
+
+    <div class="avatar" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 8h28a4 4 0 0 1 4 4v40a4 4 0 0 1-4 4H12z" fill="#0f7f8f" stroke="#0b3a63" stroke-width="2"/>
+            <path d="M18 20h8M18 28h12M18 36h8" stroke="#fff" stroke-width="2"/>
+            <path d="M46 14l8 8-18 18-10 2 2-10z" fill="#0b3a63" stroke="#0b3a63" stroke-width="2"/>
+        </svg>
+    </div>
+
+    <div class="tarjeta">
+        <form id="form-login-admin" onsubmit="iniciarSesionAdmin(event)">
+            <label for="login-correo">Correo institucional</label>
+            <div class="campo">
+                <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+                <input type="email" id="login-correo" name="correo" placeholder="Introduce su correo" required>
+            </div>
+
+            <label for="login-pass">Contraseña</label>
+            <div class="campo">
+                <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                <input type="password" id="login-pass" name="password" placeholder="Introduce una contraseña" required>
+            </div>
+
+            <button type="submit" class="btn btn-primario" id="btn-iniciar">Iniciar sesión</button>
+        </form>
+
+        <a href="#" class="olvido" onclick="olvidoPassword(event)">¿Olvidaste la contraseña?</a>
+
+        <div class="pie-tarjeta">
+            <a href="registro-admin.html">¿No tienes cuenta?</a>
+            <a href="index.html">¿Eres estudiante?</a>
+        </div>
+    </div>
+</main>
+
+<script>
+    async function iniciarSesionAdmin(e) {
+        e.preventDefault();
+        const correo = document.getElementById('login-correo').value.trim();
+        const password = document.getElementById('login-pass').value;
+
+        try {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ identificador: correo, password })
+            });
+            const data = await res.json();
+
+            if (!data.exito) {
+                alert(data.mensaje || 'Credenciales incorrectas.');
+                return;
+            }
+
+            if (data.rol === 'ESTUDIANTE') {
+                alert('Esta cuenta pertenece a un estudiante. Inicia sesión desde el portal de alumnos.');
+                return;
+            }
+
+            sessionStorage.setItem('usuario', JSON.stringify(data));
+            window.location.href = 'talleres-admin.html';
+        } catch (err) {
+            alert('Error de conexión con el servidor.');
+        }
+    }
+
+    function olvidoPassword(e) {
+        e.preventDefault();
+        alert('Para recuperar tu contraseña comunícate con la coordinación de talleres.');
+    }
+</script>
+</body>
+</html>

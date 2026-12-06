@@ -169,10 +169,10 @@
         </section>
     </article>
 </main>
-
 <script src="js/rete.js"></script>
 <script>
-    // ===== Galería (solo interfaz) =====
+    let tallerActual = null;
+
     function cambiarImagen(boton) {
         document.getElementById('taller-imagen').style.display = '';
         document.getElementById('taller-imagen').src = boton.dataset.src;
@@ -180,18 +180,80 @@
         boton.classList.add('activa');
     }
 
-    // ===== Lógica pendiente =====
-    function cargarTaller() {
-        // TODO: const id = new URLSearchParams(location.search).get('id');
-        //       fetch del taller y rellenar #taller-id, #taller-nombre, #taller-instructor,
-        //       #taller-descripcion, #taller-horario, #taller-aula, #taller-ocupacion
-        //       ("X / Y inscritos (Z lugares disponibles)") y la galería.
-        //       Barra: #taller-barra.style.width = (inscritos / cupoMaximo * 100) + '%'.
-        //       #taller-estado: clase "activo" y texto "Activo", o "lleno" / "Cupo Lleno", o "inactivo".
+    async function cargarTaller() {
+        const id = new URLSearchParams(location.search).get('id');
+        if (!id) {
+            alert('No se especificó un taller.');
+            window.location.href = 'talleres-admin.html';
+            return;
+        }
+
+        const res = await fetch(`/api/talleres/${id}`);
+        if (!res.ok) {
+            alert('Taller no encontrado.');
+            window.location.href = 'talleres-admin.html';
+            return;
+        }
+
+        tallerActual = await res.json();
+        document.getElementById('detalle-taller').dataset.idTaller = tallerActual.idTaller;
+        document.getElementById('taller-id').textContent = String(tallerActual.idTaller).padStart(2, '0');
+        document.getElementById('taller-nombre').textContent = tallerActual.nombreTaller;
+        document.getElementById('taller-instructor').textContent = tallerActual.instructor;
+        document.getElementById('taller-descripcion').textContent = tallerActual.descripcion || 'Sin descripción.';
+
+        const hInicio = (tallerActual.horaInicio || '').substring(0, 5);
+        const hFin = (tallerActual.horaFin || '').substring(0, 5);
+        document.getElementById('taller-horario').textContent = `${tallerActual.dia} • ${hInicio} - ${hFin}`;
+        document.getElementById('taller-aula').textContent = tallerActual.aula;
+
+        const disponibles = Math.max(0, tallerActual.cupoMaximo - tallerActual.inscritosActuales);
+        document.getElementById('taller-ocupacion').textContent =
+            `${tallerActual.inscritosActuales} / ${tallerActual.cupoMaximo} inscritos (${disponibles} lugares disponibles)`;
+
+        const porcentaje = tallerActual.cupoMaximo > 0
+            ? Math.min(100, (tallerActual.inscritosActuales / tallerActual.cupoMaximo) * 100)
+            : 0;
+        document.getElementById('taller-barra').style.width = porcentaje + '%';
+
+        const badge = document.getElementById('taller-estado');
+        badge.className = 'badge';
+        if (!tallerActual.activo) {
+            badge.classList.add('inactivo');
+            badge.textContent = 'Inactivo';
+        } else if (disponibles === 0) {
+            badge.classList.add('lleno');
+            badge.textContent = 'Cupo Lleno';
+        } else {
+            badge.classList.add('activo');
+            badge.textContent = 'Activo';
+        }
+
+        if (tallerActual.imagen) {
+            const img = document.getElementById('taller-imagen');
+            img.src = tallerActual.imagen;
+            img.style.display = '';
+            document.getElementById('taller-miniaturas').style.display = 'none';
+        }
     }
 
-    function contactarInstructor() {
-        // TODO: abrir correo al instructor (location.href = 'mailto:...') o mostrar sus datos de contacto.
+    async function contactarInstructor() {
+        if (!tallerActual) return;
+        try {
+            const res = await fetch('/api/auth/admin/todos');
+            const admins = await res.json();
+            const encontrado = admins.find(a =>
+                a.nombreCompleto.toLowerCase() === tallerActual.instructor.toLowerCase()
+            );
+
+            if (encontrado && encontrado.correo) {
+                location.href = `mailto:${encontrado.correo}?subject=${encodeURIComponent('Consulta: ' + tallerActual.nombreTaller)}`;
+            } else {
+                alert(`Instructor asignado: ${tallerActual.instructor}\n(Sin correo institucional vinculado en el sistema).`);
+            }
+        } catch (e) {
+            alert(`Instructor asignado: ${tallerActual.instructor}`);
+        }
     }
 
     cargarTaller();

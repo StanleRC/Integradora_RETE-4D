@@ -74,10 +74,14 @@ public class AuthService {
         if (estEncontrado != null) {
             respuesta.put("exito", true);
             respuesta.put("mensaje", "Bienvenido, " + estEncontrado.getNombre());
-            respuesta.put("idEstudiante", estEncontrado.getIdEstudiante());
-            respuesta.put("nombre", estEncontrado.getNombre());
-            respuesta.put("matricula", estEncontrado.getMatricula());
-            respuesta.put("rol", estEncontrado.getRol());
+            Map<String, Object> response = new HashMap<>();
+            response.put("idEstudiante", estEncontrado.getIdEstudiante());
+            response.put("nombre", estEncontrado.getNombre());
+            response.put("matricula", estEncontrado.getMatricula());
+            response.put("correo", estEncontrado.getCorreo());
+            response.put("gradoGrupo", estEncontrado.getGradoGrupo());
+            response.put("rol", "ESTUDIANTE");
+            respuesta.put("datos", response);
             return respuesta;
         }
 
@@ -99,6 +103,74 @@ public class AuthService {
 
         respuesta.put("exito", false);
         respuesta.put("mensaje", "Credenciales incorrectas.");
+        return respuesta;
+    }
+
+    // Obtener datos actualizados del estudiante
+    public Map<String, Object> obtenerPerfilEstudiante(Integer id) {
+        Estudiante est = estudianteRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Estudiante no encontrado"));
+
+        Map<String, Object> perfil = new HashMap<>();
+        perfil.put("idEstudiante", est.getIdEstudiante());
+        perfil.put("nombre", est.getNombre());
+        perfil.put("matricula", est.getMatricula());
+        perfil.put("correo", est.getCorreo());
+        perfil.put("gradoGrupo", est.getGradoGrupo());
+        return perfil;
+    }
+
+    // Actualizar datos del estudiante
+    public Map<String, Object> actualizarPerfilEstudiante(Integer id, Map<String, String> datos) {
+        Estudiante est = estudianteRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Estudiante no encontrado"));
+
+        if (datos == null) {
+            throw new RuntimeException("No se enviaron datos para actualizar.");
+        }
+
+        if (datos.get("nombre") != null && !datos.get("nombre").isBlank()) {
+            est.setNombre(datos.get("nombre").trim());
+        }
+        if (datos.get("correo") != null && !datos.get("correo").isBlank()) {
+            String correo = datos.get("correo").trim();
+            if (!correo.toLowerCase().endsWith("@utez.edu.mx")) {
+                throw new RuntimeException("Debes usar un correo institucional (@utez.edu.mx).");
+            }
+
+            Estudiante correoOcupado = estudiantes.buscar(estudiante ->
+                    estudiante.getIdEstudiante() != null &&
+                            !estudiante.getIdEstudiante().equals(id) &&
+                            estudiante.getCorreo() != null &&
+                            estudiante.getCorreo().equalsIgnoreCase(correo)
+            );
+            if (correoOcupado != null) {
+                throw new RuntimeException("Ese correo ya está registrado por otro estudiante.");
+            }
+            est.setCorreo(correo);
+        }
+        if (datos.get("gradoGrupo") != null && !datos.get("gradoGrupo").isBlank()) {
+            est.setGradoGrupo(datos.get("gradoGrupo").trim());
+        }
+        if (datos.get("contrasena") != null && !datos.get("contrasena").isBlank()) {
+            est.setPassword(datos.get("contrasena").trim());
+        }
+
+        Estudiante actualizado = estudianteRepository.save(est);
+
+        Estudiante enlazado = estudiantes.buscar(estudiante ->
+                estudiante.getIdEstudiante() != null &&
+                        estudiante.getIdEstudiante().equals(id)
+        );
+        if (enlazado != null) {
+            enlazado.setNombre(actualizado.getNombre());
+            enlazado.setCorreo(actualizado.getCorreo());
+            enlazado.setGradoGrupo(actualizado.getGradoGrupo());
+            enlazado.setPassword(actualizado.getPassword());
+        }
+
+        Map<String, Object> respuesta = obtenerPerfilEstudiante(id);
+        respuesta.put("mensaje", "Perfil actualizado correctamente");
         return respuesta;
     }
 
@@ -173,6 +245,49 @@ public class AuthService {
 
         respuesta.put("exito", true);
         respuesta.put("mensaje", "Administrador registrado correctamente.");
+        return respuesta;
+    }
+
+    public Map<String, Object> actualizarAdministrador(int id, Administrador datos) {
+        Map<String, Object> respuesta = new HashMap<>();
+
+        Administrador existente = administradores.buscar(a -> a.getId() != null && a.getId() == id);
+        if (existente == null) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "No se encontró el administrador.");
+            return respuesta;
+        }
+
+        if (datos.getNombreCompleto() == null || datos.getNombreCompleto().isBlank() ||
+                datos.getCorreo() == null || datos.getCorreo().isBlank()) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Nombre y correo son obligatorios.");
+            return respuesta;
+        }
+
+        Administrador correoOcupado = administradores.buscar(a ->
+                a.getId() != id && a.getCorreo().equalsIgnoreCase(datos.getCorreo().trim())
+        );
+        if (correoOcupado != null) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Ese correo ya está en uso por otro administrador.");
+            return respuesta;
+        }
+
+        existente.setNombreCompleto(datos.getNombreCompleto().trim());
+        existente.setCorreo(datos.getCorreo().trim());
+        if (datos.getRol() != null && !datos.getRol().isBlank()) {
+            existente.setRol(datos.getRol().trim());
+        }
+
+        administradorRepository.save(existente);
+
+        respuesta.put("exito", true);
+        respuesta.put("mensaje", "Perfil actualizado correctamente.");
+        respuesta.put("id", existente.getId());
+        respuesta.put("nombre", existente.getNombreCompleto());
+        respuesta.put("correo", existente.getCorreo());
+        respuesta.put("rol", existente.getRol());
         return respuesta;
     }
 

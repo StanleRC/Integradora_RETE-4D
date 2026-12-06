@@ -95,10 +95,17 @@ RETE/
             rete.js
           admin.html
           catalogo.html
+          detalle-taller-admin.html
           detalle-taller.html
+          guardados.html
           index.html
           inscripciones.html
+          login-admin.html
+          perfil-admin.html
           perfil.html
+          registrar-taller.html
+          registro-admin.html
+          talleres-admin.html
         application.properties
     test/
       java/
@@ -116,6 +123,122 @@ README.md
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path="RETE/src/main/resources/static/guardados.html">
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Talleres Guardados</title>
+    <link rel="stylesheet" href="css/rete.css">
+</head>
+<body>
+<header>
+    <h1>Mis Talleres Guardados</h1>
+    <nav>
+        <a href="catalogo.html">Catálogo</a> |
+        <a href="inscripciones.html">Mis inscripciones</a> |
+        <a href="guardados.html">Guardados</a> |
+        <a href="perfil.html">Mi perfil</a>
+    </nav>
+</header>
+
+<main id="contenedor-guardados" style="padding: 20px;"></main>
+
+<script>
+    const idEst = sessionStorage.getItem('idEstudiante');
+    if (!idEst) window.location.href = 'index.html';
+
+    document.addEventListener('DOMContentLoaded', cargarGuardados);
+
+    async function cargarGuardados() {
+        const contenedor = document.getElementById('contenedor-guardados');
+        const key = `favoritos_${idEst}`;
+        const idsGuardados = JSON.parse(localStorage.getItem(key) || '[]');
+
+        if (idsGuardados.length === 0) {
+            contenedor.innerHTML = '<p>Aún no has guardado talleres favoritos.</p>';
+            return;
+        }
+
+        try {
+            const resp = await fetch('http://localhost:8080/api/talleres');
+            const talleres = await resp.json();
+            const filtrados = talleres.filter(t => idsGuardados.includes(t.idTaller));
+
+            if (filtrados.length === 0) {
+                contenedor.innerHTML = '<p>No se encontraron talleres disponibles en tus guardados.</p>';
+                return;
+            }
+
+            contenedor.innerHTML = filtrados.map(t => `
+                    <div class="taller-card" style="border: 1px solid #ddd; padding: 15px; margin-bottom: 12px; border-radius: 8px;">
+                        <h3>${t.nombre}</h3>
+                        <p><strong>Instructor:</strong> ${t.instructor || 'Por asignar'}</p>
+                        <p><strong>Horario:</strong> ${t.horario || 'Por definir'} | <strong>Cupo:</strong> ${t.cupoDisponible ?? t.cupo}</p>
+                        <a href="detalle-taller.html?id=${t.idTaller}">Ver detalle</a>
+                        <button type="button" onclick="quitarGuardado(${t.idTaller})">Quitar</button>
+                    </div>
+                `).join('');
+        } catch (err) {
+            contenedor.innerHTML = '<p>Error al cargar tus talleres guardados.</p>';
+        }
+    }
+
+    function quitarGuardado(idTaller) {
+        const key = `favoritos_${idEst}`;
+        let favoritos = JSON.parse(localStorage.getItem(key) || '[]');
+        favoritos = favoritos.filter(id => id !== Number(idTaller));
+        localStorage.setItem(key, JSON.stringify(favoritos));
+        cargarGuardados();
+    }
+</script>
+</body>
+</html>
+</file>
+
+<file path="RETE/src/main/java/mx/edu/utez/rete/dto/InscripcionResponseDTO.java">
+package mx.edu.utez.rete.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class InscripcionResponseDTO {
+    private Long idInscripcion;
+    private Long idTaller;
+    private String nombreTaller;
+    private String imagen;
+    private String instructor;
+    private String horario;
+    private String aula;
+    private String folio;
+    private String estado;
+    private String nombreAlumno;
+    private String matricula;
+}
+</file>
+
+<file path="RETE/src/main/java/mx/edu/utez/rete/dto/MensajeResponseDTO.java">
+package mx.edu.utez.rete.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class MensajeResponseDTO {
+    private String mensaje;
+}
+</file>
 
 <file path="RETE/src/main/java/mx/edu/utez/rete/estructuradatos/BusquedaBinaria.java">
 package mx.edu.utez.rete.estructuradatos;
@@ -213,6 +336,35 @@ public class Cola<T> {
 }
 </file>
 
+<file path="RETE/src/main/java/mx/edu/utez/rete/estructuradatos/Nodo.java">
+package mx.edu.utez.rete.estructuradatos;
+
+public class Nodo<T> {
+    private T dato;
+    private Nodo<T> siguiente;
+
+    public Nodo(T dato) {
+        this.dato = dato;
+        this.siguiente = null;
+    }
+
+    public T getDato() {
+        return dato;
+    }
+
+    public void setDato(T dato) {
+        this.dato = dato;
+    }
+
+    public Nodo<T> getSiguiente() {
+        return siguiente;
+    }
+    public void setSiguiente(Nodo<T> siguiente) {
+        this.siguiente = siguiente;
+    }
+}
+</file>
+
 <file path="RETE/src/main/java/mx/edu/utez/rete/estructuradatos/Pila.java">
 package mx.edu.utez.rete.estructuradatos;
 
@@ -265,135 +417,6 @@ public class Pila<T> {
             actual = actual.getSiguiente();
         }
         return lista;
-    }
-}
-</file>
-
-<file path="RETE/src/main/java/mx/edu/utez/rete/controller/InscripcionController.java">
-package mx.edu.utez.rete.controller;
-
-import mx.edu.utez.rete.model.Taller;
-import mx.edu.utez.rete.service.TallerService;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.Map;
-
-@RestController
-@RequestMapping("/api/talleres")
-@CrossOrigin(origins = "*")
-public class InscripcionController {
-
-    private final TallerService tallerService;
-
-    public InscripcionController(TallerService tallerService) {
-        this.tallerService = tallerService;
-    }
-
-    @GetMapping("/mis-inscripciones")
-    public List<Map<String, Object>> misInscripciones(@RequestParam int idEstudiante) {
-        return tallerService.obtenerInscripcionesAlumno(idEstudiante);
-    }
-
-    @PostMapping("/cancelar")
-    public Map<String, String> cancelar(@RequestParam int idInscripcion, @RequestParam int idEstudiante) {
-        String resultado = tallerService.cancelarInscripcion(idInscripcion, idEstudiante);
-        return Map.of("mensaje", resultado);
-    }
-
-    @GetMapping("/{idTaller}")
-    public org.springframework.http.ResponseEntity<Taller> obtenerPorId(@PathVariable int idTaller) {
-        Taller taller = tallerService.buscarTallerPorIdBinario(idTaller);
-        if (taller == null) {
-            return org.springframework.http.ResponseEntity.notFound().build();
-        }
-        return org.springframework.http.ResponseEntity.ok(taller);
-    }
-
-    @GetMapping("/historial")
-    public List<String> verHistorial() {
-        return tallerService.obtenerHistorial();
-    }
-
-    @GetMapping("/cola-espera")
-    public List<String> verColaEspera() {
-        return tallerService.obtenerColaEspera();
-    }
-
-    @PostMapping("/cola-espera/atender")
-    public Map<String, String> atenderCola() {
-        return Map.of("mensaje", tallerService.atenderSiguienteEnCola());
-    }
-}
-</file>
-
-<file path="RETE/src/main/java/mx/edu/utez/rete/dto/InscripcionResponseDTO.java">
-package mx.edu.utez.rete.dto;
-
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class InscripcionResponseDTO {
-    private Long idInscripcion;
-    private Long idTaller;
-    private String nombreTaller;
-    private String imagen;
-    private String instructor;
-    private String horario;
-    private String aula;
-    private String folio;
-    private String estado;
-    private String nombreAlumno;
-    private String matricula;
-}
-</file>
-
-<file path="RETE/src/main/java/mx/edu/utez/rete/dto/MensajeResponseDTO.java">
-package mx.edu.utez.rete.dto;
-
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
-public class MensajeResponseDTO {
-    private String mensaje;
-}
-</file>
-
-<file path="RETE/src/main/java/mx/edu/utez/rete/estructuradatos/Nodo.java">
-package mx.edu.utez.rete.estructuradatos;
-
-public class Nodo<T> {
-    private T dato;
-    private Nodo<T> siguiente;
-
-    public Nodo(T dato) {
-        this.dato = dato;
-        this.siguiente = null;
-    }
-
-    public T getDato() {
-        return dato;
-    }
-
-    public void setDato(T dato) {
-        this.dato = dato;
-    }
-
-    public Nodo<T> getSiguiente() {
-        return siguiente;
-    }
-    public void setSiguiente(Nodo<T> siguiente) {
-        this.siguiente = siguiente;
     }
 }
 </file>
@@ -774,8 +797,14 @@ a:focus-visible, button:focus-visible, input:focus-visible {
     if (usuario) {
         const nombre = document.getElementById('menu-nombre');
         const rol = document.getElementById('menu-rol');
-        if (nombre && usuario.nombre) nombre.textContent = usuario.nombre;
-        if (rol && usuario.rol) rol.textContent = (usuario.rol === 'ADMIN') ? 'Administrador' : 'Estudiante';
+        const datosUsuario = usuario.datos || usuario;
+        if (nombre && (datosUsuario.nombre || usuario.nombre)) {
+            nombre.textContent = datosUsuario.nombre || usuario.nombre;
+        }
+        if (rol && (datosUsuario.rol || usuario.rol)) {
+            const rolUsuario = datosUsuario.rol || usuario.rol;
+            rol.textContent = (rolUsuario === 'ADMIN') ? 'Administrador' : 'Estudiante';
+        }
     }
 })();
 
@@ -784,6 +813,672 @@ function cerrarSesion() {
     sessionStorage.removeItem('usuario');
     window.location.href = 'index.html';
 }
+</file>
+
+<file path="RETE/src/main/resources/static/detalle-taller-admin.html">
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Detalle del Taller (Docente/Admin)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #f4f4f4; min-height: 100vh; }
+        main { max-width: 1100px; margin: 0 auto; padding: 22px 24px 48px; }
+
+        .barra-superior { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+        .volver { color: #111; text-decoration: none; font-size: 15px; }
+        .volver:hover { text-decoration: underline; }
+        .etiqueta-consulta { background: #e3e3e3; color: #555; font-size: 12px; padding: 5px 14px; border-radius: 6px; }
+
+        .detalle {
+            background: #fff; border-radius: 18px; box-shadow: 0 3px 10px rgba(0,0,0,.3);
+            padding: 32px 36px;
+            display: grid; grid-template-columns: minmax(240px, 300px) 1fr; gap: 0;
+        }
+
+        /* ----- Galería ----- */
+        .galeria { padding-right: 36px; border-right: 1px solid #e2e2e2; }
+        .principal { aspect-ratio: 1 / 1.1; background: linear-gradient(135deg, #0f7f8f, #0b3a63); overflow: hidden; }
+        .principal img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .miniaturas { display: flex; gap: 14px; margin-top: 12px; }
+        .miniaturas button {
+            width: 56px; height: 56px; padding: 0; border: 2px solid transparent;
+            background: linear-gradient(135deg, #0f7f8f, #0b3a63); cursor: pointer; overflow: hidden;
+        }
+        .miniaturas button.activa { border-color: var(--turquesa); }
+        .miniaturas img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        /* ----- Información ----- */
+        .info { padding-left: 36px; }
+        .estado-fila { display: flex; justify-content: flex-end; align-items: center; gap: 10px; font-size: 12px; color: #666; }
+        .badge { font-size: 12px; font-weight: 600; padding: 3px 12px; border-radius: 6px; }
+        .badge.activo { background: #a9ebdd; color: #0b4a3b; }
+        .badge.lleno { background: #ffc66b; color: #6b4300; }
+        .badge.inactivo { background: #e0e0e0; color: #444; }
+        .info h2 { margin: 6px 0 22px; font-size: clamp(28px, 3.6vw, 40px); font-weight: 800; color: var(--azul); line-height: 1.1; }
+
+        .dato { display: flex; gap: 14px; align-items: flex-start; margin: 0 0 16px; font-size: 16px; line-height: 1.35; }
+        .dato svg { width: 24px; height: 24px; flex: none; stroke: var(--turquesa); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; margin-top: 1px; }
+        .dato b { font-weight: 700; }
+
+        .barra { height: 10px; background: #d9d9d9; border-radius: 99px; overflow: hidden; margin: 2px 0 26px; }
+        .barra span { display: block; height: 100%; background: #00a9a5; border-radius: 99px; }
+
+        .botones { display: flex; gap: 14px; flex-wrap: wrap; }
+        .botones .btn { height: 44px; font-size: 14px; text-decoration: none; box-shadow: none; padding: 0 32px; border-radius: 10px; }
+        .btn-contorno { background: #fff; color: var(--azul); border: 1px solid var(--azul); }
+        .btn-contorno:hover { background: #eef3f7; }
+
+        @media (max-width: 800px) {
+            .detalle { grid-template-columns: 1fr; padding: 22px; }
+            .galeria { padding-right: 0; border-right: 0; padding-bottom: 24px; }
+            .info { padding-left: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+
+    <button class="menu-btn" id="btn-menu" aria-label="Abrir menú" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="menu-nav" id="menu-nav" aria-label="Menú principal">
+        <div class="menu-usuario">
+            <strong id="menu-nombre">Mauro Bahena Castro</strong>
+            <span id="menu-rol">Administrador</span>
+        </div>
+        <ul>
+            <li><a href="perfil-admin.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+                Mi perfil</a></li>
+            <li><a href="talleres-admin.html">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                Mis talleres</a></li>
+            <li><a href="registrar-taller.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                Registrar taller</a></li>
+        </ul>
+        <div class="menu-salir-wrap">
+            <button type="button" class="menu-salir" onclick="cerrarSesion()">
+                <svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>
+                Cerrar sesión
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main>
+    <div class="barra-superior">
+        <a class="volver" href="talleres-admin.html" id="btn-anterior">← Anterior</a>
+        <span class="etiqueta-consulta">Vista de consulta docente</span>
+    </div>
+
+    <!-- LÓGICA: el id del taller viene en la URL, ej. detalle-taller-admin.html?id=4 -->
+    <article class="detalle" id="detalle-taller" data-id-taller="">
+
+        <!-- ===== Galería ===== -->
+        <section class="galeria">
+            <div class="principal">
+                <img id="taller-imagen" src="img/talleres/canto-1.jpg" alt="Foto principal del taller"
+                     onerror="this.style.display='none'">
+            </div>
+            <div class="miniaturas" id="taller-miniaturas">
+                <button class="activa" onclick="cambiarImagen(this)" data-src="img/talleres/canto-1.jpg" aria-label="Foto 1">
+                    <img src="img/talleres/canto-1.jpg" alt="" onerror="this.style.display='none'">
+                </button>
+                <button onclick="cambiarImagen(this)" data-src="img/talleres/canto-2.jpg" aria-label="Foto 2">
+                    <img src="img/talleres/canto-2.jpg" alt="" onerror="this.style.display='none'">
+                </button>
+                <button onclick="cambiarImagen(this)" data-src="img/talleres/canto-3.jpg" aria-label="Foto 3">
+                    <img src="img/talleres/canto-3.jpg" alt="" onerror="this.style.display='none'">
+                </button>
+            </div>
+        </section>
+
+        <!-- ===== Información ===== -->
+        <section class="info">
+            <div class="estado-fila">
+                <span class="badge activo" id="taller-estado">Activo</span>
+                <span>ID Taller: #<span id="taller-id">04</span></span>
+            </div>
+
+            <h2 id="taller-nombre">Taller de canto individual</h2>
+
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+                <span><b>Instructor:</b> <b id="taller-instructor">Mtra. Carmen Giles</b></span>
+            </p>
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>
+                <span><b>Descripción:</b> <span id="taller-descripcion">Desarrolla tus habilidades de vocalización, técnica respiratoria y proyección escénica.</span></span>
+            </p>
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                <span><b>Día y horario:</b> <span id="taller-horario">Miércoles • 15:00 - 17:00</span></span>
+            </p>
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+                <span><b>Aula:</b> <span id="taller-aula">Sala Cultural 1</span></span>
+            </p>
+            <p class="dato">
+                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="3"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 14c3 0 6 1.5 6 5"/></svg>
+                <span><b>Ocupación y cupo:</b> <span id="taller-ocupacion">17 / 20 inscritos (3 lugares disponibles)</span></span>
+            </p>
+            <!-- LÓGICA: el ancho de la barra = inscritos / cupoMaximo * 100 -->
+            <div class="barra"><span id="taller-barra" style="width:85%"></span></div>
+
+            <div class="botones">
+                <button type="button" class="btn btn-contorno" id="btn-contactar" onclick="contactarInstructor()">Contactar instructor</button>
+                <a class="btn btn-primario" href="talleres-admin.html" id="btn-volver-catalogo">Volver al catálogo</a>
+            </div>
+        </section>
+    </article>
+</main>
+<script src="js/rete.js"></script>
+<script>
+    let tallerActual = null;
+
+    function cambiarImagen(boton) {
+        document.getElementById('taller-imagen').style.display = '';
+        document.getElementById('taller-imagen').src = boton.dataset.src;
+        document.querySelectorAll('#taller-miniaturas button').forEach(b => b.classList.remove('activa'));
+        boton.classList.add('activa');
+    }
+
+    async function cargarTaller() {
+        const id = new URLSearchParams(location.search).get('id');
+        if (!id) {
+            alert('No se especificó un taller.');
+            window.location.href = 'talleres-admin.html';
+            return;
+        }
+
+        const res = await fetch(`/api/talleres/${id}`);
+        if (!res.ok) {
+            alert('Taller no encontrado.');
+            window.location.href = 'talleres-admin.html';
+            return;
+        }
+
+        tallerActual = await res.json();
+        document.getElementById('detalle-taller').dataset.idTaller = tallerActual.idTaller;
+        document.getElementById('taller-id').textContent = String(tallerActual.idTaller).padStart(2, '0');
+        document.getElementById('taller-nombre').textContent = tallerActual.nombreTaller;
+        document.getElementById('taller-instructor').textContent = tallerActual.instructor;
+        document.getElementById('taller-descripcion').textContent = tallerActual.descripcion || 'Sin descripción.';
+
+        const hInicio = (tallerActual.horaInicio || '').substring(0, 5);
+        const hFin = (tallerActual.horaFin || '').substring(0, 5);
+        document.getElementById('taller-horario').textContent = `${tallerActual.dia} • ${hInicio} - ${hFin}`;
+        document.getElementById('taller-aula').textContent = tallerActual.aula;
+
+        const disponibles = Math.max(0, tallerActual.cupoMaximo - tallerActual.inscritosActuales);
+        document.getElementById('taller-ocupacion').textContent =
+            `${tallerActual.inscritosActuales} / ${tallerActual.cupoMaximo} inscritos (${disponibles} lugares disponibles)`;
+
+        const porcentaje = tallerActual.cupoMaximo > 0
+            ? Math.min(100, (tallerActual.inscritosActuales / tallerActual.cupoMaximo) * 100)
+            : 0;
+        document.getElementById('taller-barra').style.width = porcentaje + '%';
+
+        const badge = document.getElementById('taller-estado');
+        badge.className = 'badge';
+        if (!tallerActual.activo) {
+            badge.classList.add('inactivo');
+            badge.textContent = 'Inactivo';
+        } else if (disponibles === 0) {
+            badge.classList.add('lleno');
+            badge.textContent = 'Cupo Lleno';
+        } else {
+            badge.classList.add('activo');
+            badge.textContent = 'Activo';
+        }
+
+        if (tallerActual.imagen) {
+            const img = document.getElementById('taller-imagen');
+            img.src = tallerActual.imagen;
+            img.style.display = '';
+            document.getElementById('taller-miniaturas').style.display = 'none';
+        }
+    }
+
+    async function contactarInstructor() {
+        if (!tallerActual) return;
+        try {
+            const res = await fetch('/api/auth/admin/todos');
+            const admins = await res.json();
+            const encontrado = admins.find(a =>
+                a.nombreCompleto.toLowerCase() === tallerActual.instructor.toLowerCase()
+            );
+
+            if (encontrado && encontrado.correo) {
+                location.href = `mailto:${encontrado.correo}?subject=${encodeURIComponent('Consulta: ' + tallerActual.nombreTaller)}`;
+            } else {
+                alert(`Instructor asignado: ${tallerActual.instructor}\n(Sin correo institucional vinculado en el sistema).`);
+            }
+        } catch (e) {
+            alert(`Instructor asignado: ${tallerActual.instructor}`);
+        }
+    }
+
+    cargarTaller();
+</script>
+</body>
+</html>
+</file>
+
+<file path="RETE/src/main/resources/static/login-admin.html">
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Inicio de Sesión Administrador</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #fff; min-height: 100vh; color: var(--gris-texto); }
+        main { max-width: 500px; margin: 0 auto; padding: 22px 16px 48px; text-align: center; }
+
+        h2.titulo { margin: 0 0 18px; font-size: 21px; font-weight: 600; line-height: 1.25; }
+        h2.titulo strong { font-weight: 700; }
+
+        .avatar {
+            width: 96px; height: 96px; margin: 0 auto -48px;
+            position: relative; z-index: 1;
+            border-radius: 50%; background: #e6e6e6; border: 3px solid #d2d2d2;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .avatar svg { width: 58px; height: 58px; }
+
+        .tarjeta {
+            background: #f1f1f1; border: 1px solid #b9b9b9; border-radius: 18px;
+            box-shadow: 0 3px 8px rgba(0,0,0,.35);
+            padding: 66px 34px 24px;
+        }
+        label { display: block; font-weight: 700; font-size: 14px; margin: 14px 0 8px; }
+        .campo { position: relative; }
+        .campo svg {
+            position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+            width: 21px; height: 21px; stroke: #777; fill: none; stroke-width: 1.8;
+        }
+        input {
+            width: 100%; height: 46px;
+            border: 1px solid #cfcfcf; border-radius: 12px; background: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,.3);
+            font: inherit; font-size: 14px; color: #333;
+            padding: 0 44px; text-align: left;
+        }
+        input::placeholder { color: #aaa; }
+        .tarjeta .btn { margin-top: 24px; font-size: 14px; height: 42px; padding: 0 28px; }
+        .tarjeta a { color: var(--gris-texto); font-size: 13px; text-decoration: underline; }
+        .olvido { display: inline-block; margin-top: 20px; }
+        .pie-tarjeta { display: flex; justify-content: space-between; margin-top: 24px; }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+</header>
+
+<main>
+    <h2 class="titulo">Inscripción a talleres<br><strong>ADMINISTRADOR</strong></h2>
+
+    <div class="avatar" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 8h28a4 4 0 0 1 4 4v40a4 4 0 0 1-4 4H12z" fill="#0f7f8f" stroke="#0b3a63" stroke-width="2"/>
+            <path d="M18 20h8M18 28h12M18 36h8" stroke="#fff" stroke-width="2"/>
+            <path d="M46 14l8 8-18 18-10 2 2-10z" fill="#0b3a63" stroke="#0b3a63" stroke-width="2"/>
+        </svg>
+    </div>
+
+    <div class="tarjeta">
+        <form id="form-login-admin" onsubmit="iniciarSesionAdmin(event)">
+            <label for="login-correo">Correo institucional</label>
+            <div class="campo">
+                <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+                <input type="email" id="login-correo" name="correo" placeholder="Introduce su correo" required>
+            </div>
+
+            <label for="login-pass">Contraseña</label>
+            <div class="campo">
+                <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                <input type="password" id="login-pass" name="password" placeholder="Introduce una contraseña" required>
+            </div>
+
+            <button type="submit" class="btn btn-primario" id="btn-iniciar">Iniciar sesión</button>
+        </form>
+
+        <a href="#" class="olvido" onclick="olvidoPassword(event)">¿Olvidaste la contraseña?</a>
+
+        <div class="pie-tarjeta">
+            <a href="registro-admin.html">¿No tienes cuenta?</a>
+            <a href="index.html">¿Eres estudiante?</a>
+        </div>
+    </div>
+</main>
+
+<script>
+    async function iniciarSesionAdmin(e) {
+        e.preventDefault();
+        const correo = document.getElementById('login-correo').value.trim();
+        const password = document.getElementById('login-pass').value;
+
+        try {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ identificador: correo, password })
+            });
+            const data = await res.json();
+
+            if (!data.exito) {
+                alert(data.mensaje || 'Credenciales incorrectas.');
+                return;
+            }
+
+            if (data.rol === 'ESTUDIANTE') {
+                alert('Esta cuenta pertenece a un estudiante. Inicia sesión desde el portal de alumnos.');
+                return;
+            }
+
+            sessionStorage.setItem('usuario', JSON.stringify(data));
+            window.location.href = 'talleres-admin.html';
+        } catch (err) {
+            alert('Error de conexión con el servidor.');
+        }
+    }
+
+    function olvidoPassword(e) {
+        e.preventDefault();
+        alert('Para recuperar tu contraseña comunícate con la coordinación de talleres.');
+    }
+</script>
+</body>
+</html>
+</file>
+
+<file path="RETE/src/main/resources/static/perfil-admin.html">
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Mi perfil de administrador</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #e3e3e3; min-height: 100vh; }
+        main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; }
+        h2.titulo { font-size: 30px; font-weight: 800; margin: 8px 0 18px; }
+
+        .perfil-grid { display: grid; grid-template-columns: 270px 1fr; gap: 24px; align-items: stretch; }
+        .tarjeta { background: #f1f1f1; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+
+        /* ----- Tarjeta lateral ----- */
+        .lateral { background: #fff; display: flex; flex-direction: column; align-items: center; padding: 48px 20px 22px; }
+        .avatar-wrap { position: relative; width: 160px; height: 160px; }
+        .avatar { width: 100%; height: 100%; border-radius: 50%; border: 4px solid var(--turquesa); padding: 6px; background: #fff; }
+        .avatar-img { width: 100%; height: 100%; border-radius: 50%; background: #bdbdbd; overflow: hidden; }
+        .avatar-img img, .avatar-img svg { width: 100%; height: 100%; display: block; object-fit: cover; }
+        .btn-circulo {
+            position: absolute; width: 40px; height: 40px;
+            border: 0; border-radius: 50%; background: var(--turquesa-claro);
+            cursor: pointer; padding: 9px;
+        }
+        .btn-circulo svg { width: 100%; height: 100%; stroke: #12606a; fill: none; stroke-width: 1.8; }
+        #btn-editar-foto { top: -4px; right: -6px; }
+        #btn-camara { bottom: 6px; left: -10px; }
+        .nombre-lateral { margin: 28px 0 0; font-size: 24px; font-weight: 700; text-align: center; line-height: 1.2; }
+        .rol { margin-top: auto; padding-top: 34px; color: #1d3f6e; font-weight: 700; font-size: 15px; }
+
+        /* ----- Datos personales ----- */
+        .datos { padding: 26px 28px 24px; display: flex; flex-direction: column; }
+        .datos h3 { margin: 0 0 30px; font-size: 22px; font-weight: 700; }
+        .campos { display: grid; grid-template-columns: 1fr 1fr; gap: 34px 36px; }
+        .campo { display: flex; gap: 14px; align-items: flex-start; }
+        .campo .icono { width: 36px; height: 36px; flex: none; stroke: var(--turquesa); fill: none; stroke-width: 1.4; }
+        .campo-cuerpo { flex: 1; border-bottom: 1px solid var(--turquesa); min-width: 0; }
+        .campo label { display: block; font-size: 14px; }
+        .campo input {
+            width: 100%; border: 0; background: transparent;
+            font: inherit; font-size: 15px; color: #000; padding: 2px 0 6px;
+        }
+        .campo input:not([readonly]) { background: #fff; border-radius: 4px; padding-left: 6px; }
+        .acciones { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 40px; }
+        .acciones .btn { min-width: 140px; }
+
+        @media (max-width: 800px) {
+            .perfil-grid { grid-template-columns: 1fr; }
+            .campos { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+
+    <button class="menu-btn" id="btn-menu" aria-label="Abrir menú" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="menu-nav" id="menu-nav" aria-label="Menú principal">
+        <div class="menu-usuario">
+            <strong id="menu-nombre">Julian Daniel Perez Perez</strong>
+            <span id="menu-rol">Docente</span>
+        </div>
+        <ul>
+            <li><a href="perfil-admin.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+                Mi perfil</a></li>
+            <li><a href="../../../../../../../../Downloads/files-2/talleres-admin.html">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                Mis talleres</a></li>
+            <li><a href="../../../../../../../../Downloads/files-2/registrar-taller.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                Registrar taller</a></li>
+        </ul>
+        <div class="menu-salir-wrap">
+            <button type="button" class="menu-salir" onclick="cerrarSesion()">
+                <svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>
+                Cerrar sesión
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main>
+    <h2 class="titulo">Mi perfil de administrador</h2>
+
+    <div class="perfil-grid">
+
+        <!-- ===== Tarjeta lateral: foto, nombre y rol ===== -->
+        <aside class="tarjeta lateral">
+            <div class="avatar-wrap">
+                <div class="avatar">
+                    <div class="avatar-img">
+                        <!-- LÓGICA: asignar la foto del usuario en #foto-perfil (src) -->
+                        <svg id="foto-perfil" viewBox="0 0 100 100" aria-label="Foto de perfil">
+                            <rect width="100" height="100" fill="#bdbdbd"/>
+                            <circle cx="50" cy="40" r="19" fill="#f1f1f1"/>
+                            <path d="M12 100c0-22 17-34 38-34s38 12 38 34z" fill="#f1f1f1"/>
+                        </svg>
+                    </div>
+                </div>
+                <button class="btn-circulo" id="btn-editar-foto" aria-label="Editar foto" onclick="editarFoto()">
+                    <svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>
+                </button>
+                <button class="btn-circulo" id="btn-camara" aria-label="Tomar o subir foto" onclick="editarFoto()">
+                    <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                </button>
+                <input type="file" id="input-foto" accept="image/*" hidden>
+            </div>
+
+            <h3 class="nombre-lateral" id="perfil-nombre-lateral">Julian Daniel Perez Perez</h3>
+            <div class="rol" id="perfil-rol-lateral">Docente</div>
+        </aside>
+
+        <!-- ===== Tarjeta de datos personales ===== -->
+        <section class="tarjeta datos">
+            <h3>Datos personales</h3>
+
+            <form id="form-perfil-admin" onsubmit="guardarPerfil(event)">
+                <div class="campos">
+                    <div class="campo">
+                        <svg class="icono" viewBox="0 0 36 36"><circle cx="13" cy="11" r="4.5"/><circle cx="25" cy="13" r="4"/><path d="M4 30c0-6 3-9 9-9s9 3 9 9M22 22c5 0 9 2 10 8"/></svg>
+                        <div class="campo-cuerpo">
+                            <label for="perfil-id">ID del admin</label>
+                            <input type="text" id="perfil-id" name="idAdmin" value="1048" readonly>
+                        </div>
+                    </div>
+
+                    <div class="campo">
+                        <svg class="icono" viewBox="0 0 36 36"><rect x="3" y="7" width="30" height="22" rx="3"/><path d="M3 10l15 11 15-11"/></svg>
+                        <div class="campo-cuerpo">
+                            <label for="perfil-correo">Correo institucional</label>
+                            <input type="email" id="perfil-correo" name="correo" value="julianperez@utez.edu.mx" readonly>
+                        </div>
+                    </div>
+
+                    <div class="campo">
+                        <svg class="icono" viewBox="0 0 36 36"><circle cx="18" cy="11" r="5"/><path d="M8 30c0-6 4-9 10-9s10 3 10 9"/></svg>
+                        <div class="campo-cuerpo">
+                            <label for="perfil-nombre">Nombre completo</label>
+                            <input type="text" id="perfil-nombre" name="nombre" value="Julian Daniel Perez Perez" readonly>
+                        </div>
+                    </div>
+
+                    <div class="campo">
+                        <svg class="icono" viewBox="0 0 36 36"><circle cx="13" cy="11" r="4.5"/><circle cx="25" cy="13" r="4"/><path d="M4 30c0-6 3-9 9-9s9 3 9 9M22 22c5 0 9 2 10 8"/></svg>
+                        <div class="campo-cuerpo">
+                            <label for="perfil-rol">Rol</label>
+                            <input type="text" id="perfil-rol" name="rol" value="Docente" readonly>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="acciones">
+                    <button type="button" class="btn btn-primario" id="btn-editar-perfil" onclick="editarPerfil()">Editar Perfil</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</main>
+<script src="js/rete.js"></script>
+<script>
+    let modoEdicion = false;
+
+    function cargarPerfil() {
+        const usuario = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+        if (!usuario || usuario.rol === 'ESTUDIANTE') {
+            window.location.href = 'login-admin.html';
+            return;
+        }
+
+        document.getElementById('perfil-id').value = usuario.id || '';
+        document.getElementById('perfil-correo').value = usuario.correo || '';
+        document.getElementById('perfil-nombre').value = usuario.nombre || '';
+        document.getElementById('perfil-rol').value = usuario.rol || 'ADMIN';
+        document.getElementById('perfil-nombre-lateral').textContent = usuario.nombre || '';
+        document.getElementById('perfil-rol-lateral').textContent = usuario.rol || 'Administrador';
+    }
+
+    function editarPerfil() {
+        const inputNombre = document.getElementById('perfil-nombre');
+        const inputCorreo = document.getElementById('perfil-correo');
+        const btn = document.getElementById('btn-editar-perfil');
+
+        if (!modoEdicion) {
+            modoEdicion = true;
+            inputNombre.removeAttribute('readonly');
+            inputCorreo.removeAttribute('readonly');
+            inputNombre.focus();
+            btn.textContent = 'Guardar';
+        } else {
+            document.getElementById('form-perfil-admin').requestSubmit();
+        }
+    }
+
+    async function guardarPerfil(e) {
+        e.preventDefault();
+        const usuario = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+        if (!usuario || !usuario.id) return;
+
+        const nombreCompleto = document.getElementById('perfil-nombre').value.trim();
+        const correo = document.getElementById('perfil-correo').value.trim();
+
+        const res = await fetch(`/api/auth/admin/${usuario.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombreCompleto, correo, rol: usuario.rol })
+        });
+        const data = await res.json();
+        alert(data.mensaje);
+
+        if (data.exito) {
+            const actualizado = { ...usuario, nombre: data.nombre, correo: data.correo };
+            sessionStorage.setItem('usuario', JSON.stringify(actualizado));
+
+            document.getElementById('perfil-nombre').setAttribute('readonly', true);
+            document.getElementById('perfil-correo').setAttribute('readonly', true);
+            document.getElementById('perfil-nombre-lateral').textContent = data.nombre;
+            const menuNombre = document.getElementById('menu-nombre');
+            if (menuNombre) menuNombre.textContent = data.nombre;
+
+            document.getElementById('btn-editar-perfil').textContent = 'Editar Perfil';
+            modoEdicion = false;
+        }
+    }
+
+    function editarFoto() {
+        const input = document.getElementById('input-foto');
+        input.onchange = () => {
+            const archivo = input.files[0];
+            if (!archivo) return;
+            const lector = new FileReader();
+            lector.onload = (ev) => {
+                document.querySelector('.avatar-img').innerHTML =
+                    `<img id="foto-perfil" src="${ev.target.result}" alt="Foto de perfil">`;
+            };
+            lector.readAsDataURL(archivo);
+        };
+        input.click();
+    }
+
+    cargarPerfil();
+</script>
+</body>
+</html>
 </file>
 
 <file path="RETE/src/main/resources/static/perfil.html">
@@ -851,6 +1546,7 @@ function cerrarSesion() {
         .campo input:not([readonly]) { background: #fff; border-radius: 4px; padding-left: 6px; }
         .acciones { display: flex; justify-content: flex-end; gap: 14px; margin-top: auto; padding-top: 40px; }
         .acciones .btn { min-width: 120px; }
+        #mensaje-perfil { min-height: 20px; margin: 14px 0 0; text-align: right; font-size: 14px; }
 
         @media (max-width: 800px) {
             .perfil-grid { grid-template-columns: 1fr; }
@@ -918,16 +1614,16 @@ function cerrarSesion() {
                         </svg>
                     </div>
                 </div>
-                <button class="btn-circulo" id="btn-editar-foto" aria-label="Editar foto" onclick="editarFoto()">
+                <button type="button" class="btn-circulo" id="btn-editar-foto" aria-label="Editar foto" onclick="abrirSelectorFoto()">
                     <svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>
                 </button>
-                <button class="btn-circulo" id="btn-camara" aria-label="Tomar o subir foto" onclick="editarFoto()">
+                <button type="button" class="btn-circulo" id="btn-camara" aria-label="Tomar o subir foto" onclick="abrirSelectorFoto()">
                     <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
                 </button>
                 <input type="file" id="input-foto" accept="image/*" hidden>
             </div>
 
-            <h3 class="nombre-lateral" id="perfil-nombre-lateral">Julian Daniel Perez Perez</h3>
+            <h3 class="nombre-lateral" id="perfil-nombre-lateral">Cargando...</h3>
             <div class="rol" id="perfil-rol">Estudiante</div>
         </aside>
 
@@ -941,7 +1637,7 @@ function cerrarSesion() {
                         <svg class="icono" viewBox="0 0 36 36"><circle cx="18" cy="11" r="5"/><path d="M8 30c0-6 4-9 10-9s10 3 10 9"/></svg>
                         <div class="campo-cuerpo">
                             <label for="perfil-id">ID del estudiante</label>
-                            <input type="text" id="perfil-id" name="idEstudiante" value="1048" readonly>
+                            <input type="text" id="perfil-id" name="idEstudiante" readonly>
                         </div>
                     </div>
 
@@ -949,7 +1645,7 @@ function cerrarSesion() {
                         <svg class="icono" viewBox="0 0 36 36"><rect x="3" y="7" width="30" height="22" rx="3"/><path d="M3 15h30"/></svg>
                         <div class="campo-cuerpo">
                             <label for="perfil-matricula">Matrícula</label>
-                            <input type="text" id="perfil-matricula" name="matricula" value="20253ds108" readonly>
+                            <input type="text" id="perfil-matricula" name="matricula" readonly>
                         </div>
                     </div>
 
@@ -957,7 +1653,7 @@ function cerrarSesion() {
                         <svg class="icono" viewBox="0 0 36 36"><circle cx="18" cy="11" r="5"/><path d="M8 30c0-6 4-9 10-9s10 3 10 9"/></svg>
                         <div class="campo-cuerpo">
                             <label for="perfil-nombre">Nombre completo</label>
-                            <input type="text" id="perfil-nombre" name="nombre" value="Julian Daniel Perez Perez" readonly>
+                            <input type="text" id="perfil-nombre" name="nombre" readonly>
                         </div>
                     </div>
 
@@ -965,7 +1661,7 @@ function cerrarSesion() {
                         <svg class="icono" viewBox="0 0 36 36"><rect x="3" y="7" width="30" height="22" rx="3"/><path d="M3 10l15 11 15-11"/></svg>
                         <div class="campo-cuerpo">
                             <label for="perfil-correo">Correo institucional</label>
-                            <input type="email" id="perfil-correo" name="correo" value="20253ds108@utez.edu.mx" readonly>
+                            <input type="email" id="perfil-correo" name="correo" readonly>
                         </div>
                     </div>
 
@@ -973,7 +1669,7 @@ function cerrarSesion() {
                         <svg class="icono" viewBox="0 0 36 36"><circle cx="13" cy="11" r="4.5"/><circle cx="25" cy="13" r="4"/><path d="M4 30c0-6 3-9 9-9s9 3 9 9M22 22c5 0 9 2 10 8"/></svg>
                         <div class="campo-cuerpo">
                             <label for="perfil-grupo">Grado y grupo</label>
-                            <input type="text" id="perfil-grupo" name="gradoGrupo" value="4D" readonly>
+                            <input type="text" id="perfil-grupo" name="gradoGrupo" readonly>
                         </div>
                     </div>
 
@@ -981,45 +1677,1008 @@ function cerrarSesion() {
                         <svg class="icono" viewBox="0 0 36 36"><rect x="7" y="16" width="22" height="15" rx="3"/><path d="M12 16v-4a6 6 0 0 1 12 0v4"/></svg>
                         <div class="campo-cuerpo">
                             <label for="perfil-pass">Contraseña</label>
-                            <input type="password" id="perfil-pass" name="password" value="12345678" readonly>
+                            <input type="password" id="perfil-pass" name="contrasena" placeholder="Sin cambios" readonly>
                         </div>
                     </div>
                 </div>
 
                 <div class="acciones">
                     <button type="button" class="btn btn-primario" id="btn-editar-perfil" onclick="editarPerfil()">Editar perfil</button>
+                    <button type="submit" class="btn btn-primario" id="btn-guardar-perfil" style="display:none;">Guardar cambios</button>
+                    <button type="button" class="btn btn-secundario" id="btn-cancelar-perfil" style="display:none;" onclick="cancelarEdicion()">Cancelar</button>
                     <button type="button" class="btn btn-secundario" id="btn-cerrar-sesion" onclick="cerrarSesion()">Cerrar sesión</button>
                 </div>
+                <p id="mensaje-perfil" role="status"></p>
             </form>
         </section>
     </div>
+
+
 </main>
 
 <script src="js/rete.js"></script>
 <script>
+    const API_AUTH = '/api/auth';
 
-    // ===== Lógica pendiente =====
-    function cargarPerfil() {
-        // TODO: leer sessionStorage.getItem('usuario') y/o hacer fetch al backend
-        //       para rellenar #perfil-id, #perfil-matricula, #perfil-nombre,
-        //       #perfil-correo, #perfil-grupo, #perfil-nombre-lateral y #perfil-rol.
+    let usuarioActual = null;
+    let idEstudiante = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        try {
+            usuarioActual = JSON.parse(sessionStorage.getItem('usuario'));
+        } catch (error) {
+            usuarioActual = null;
+        }
+
+        idEstudiante = usuarioActual?.datos?.idEstudiante ?? usuarioActual?.idEstudiante;
+        if (!usuarioActual || !idEstudiante) {
+            window.location.href = 'index.html';
+            return;
+        }
+
+        document.getElementById('input-foto').addEventListener('change', actualizarFoto);
+        cargarPerfil();
+    });
+
+    async function cargarPerfil() {
+        const fotoGuardada = localStorage.getItem(`foto_estudiante_${idEstudiante}`);
+        if (fotoGuardada) mostrarFoto(fotoGuardada);
+
+        try {
+            const resp = await fetch(`${API_AUTH}/estudiante/${idEstudiante}`);
+            const datos = await resp.json();
+
+            if (!resp.ok) throw new Error(datos.mensaje || 'No se pudo cargar el perfil.');
+
+            document.getElementById('perfil-id').value = datos.idEstudiante ?? '';
+            document.getElementById('perfil-nombre').value = datos.nombre ?? '';
+            document.getElementById('perfil-matricula').value = datos.matricula ?? '';
+            document.getElementById('perfil-correo').value = datos.correo ?? '';
+            document.getElementById('perfil-grupo').value = datos.gradoGrupo ?? '';
+            document.getElementById('perfil-nombre-lateral').textContent = datos.nombre || 'Estudiante';
+            document.getElementById('perfil-rol').textContent = 'Estudiante';
+
+            usuarioActual.datos = {
+                ...(usuarioActual.datos || {}),
+                idEstudiante: datos.idEstudiante,
+                nombre: datos.nombre,
+                matricula: datos.matricula,
+                correo: datos.correo,
+                gradoGrupo: datos.gradoGrupo,
+                rol: 'ESTUDIANTE'
+            };
+            usuarioActual.nombre = datos.nombre;
+            usuarioActual.rol = 'ESTUDIANTE';
+            sessionStorage.setItem('usuario', JSON.stringify(usuarioActual));
+        } catch (error) {
+            document.getElementById('mensaje-perfil').style.color = '#d9534f';
+            document.getElementById('mensaje-perfil').textContent = error.message;
+        }
     }
 
     function editarPerfil() {
-        // TODO: quitar el atributo readonly de los inputs editables, cambiar el texto
-        //       del botón a "Guardar" y enviar el formulario (guardarPerfil).
+        ['perfil-nombre', 'perfil-correo', 'perfil-grupo', 'perfil-pass'].forEach(id => {
+            document.getElementById(id).readOnly = false;
+        });
+
+        document.getElementById('perfil-pass').value = '';
+        document.getElementById('perfil-pass').placeholder = 'Nueva contraseña';
+        document.getElementById('btn-editar-perfil').style.display = 'none';
+        document.getElementById('btn-guardar-perfil').style.display = 'inline-block';
+        document.getElementById('btn-cancelar-perfil').style.display = 'inline-block';
+        document.getElementById('perfil-nombre').focus();
     }
 
-    function guardarPerfil(e) {
+    function cancelarEdicion(conservarMensaje = false) {
+        ['perfil-nombre', 'perfil-correo', 'perfil-grupo', 'perfil-pass'].forEach(id => {
+            document.getElementById(id).readOnly = true;
+        });
+        document.getElementById('perfil-pass').value = '';
+        document.getElementById('perfil-pass').placeholder = 'Sin cambios';
+        document.getElementById('btn-editar-perfil').style.display = 'inline-block';
+        document.getElementById('btn-guardar-perfil').style.display = 'none';
+        document.getElementById('btn-cancelar-perfil').style.display = 'none';
+        if (!conservarMensaje) {
+            document.getElementById('mensaje-perfil').textContent = '';
+        }
+        cargarPerfil();
+    }
+
+    async function guardarPerfil(event) {
+        event.preventDefault();
+        const mensaje = document.getElementById('mensaje-perfil');
+        const nuevaContrasena = document.getElementById('perfil-pass').value.trim();
+
+        const payload = {
+            nombre: document.getElementById('perfil-nombre').value.trim(),
+            correo: document.getElementById('perfil-correo').value.trim(),
+            gradoGrupo: document.getElementById('perfil-grupo').value.trim()
+        };
+        if (nuevaContrasena) payload.contrasena = nuevaContrasena;
+
+        try {
+            const resp = await fetch(`${API_AUTH}/estudiante/${idEstudiante}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const datos = await resp.json();
+
+            if (!resp.ok) throw new Error(datos.mensaje || 'No se pudieron guardar los cambios.');
+
+            mensaje.style.color = '#28a745';
+            mensaje.textContent = datos.mensaje || 'Perfil actualizado correctamente.';
+            cancelarEdicion(true);
+        } catch (error) {
+            mensaje.style.color = '#d9534f';
+            mensaje.textContent = error.message;
+        }
+    }
+
+    function abrirSelectorFoto() {
+        document.getElementById('input-foto').click();
+    }
+
+    function actualizarFoto(event) {
+        const archivo = event.target.files[0];
+        if (!archivo) return;
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            localStorage.setItem(`foto_estudiante_${idEstudiante}`, e.target.result);
+            mostrarFoto(e.target.result);
+        };
+        reader.readAsDataURL(archivo);
+    }
+
+    function mostrarFoto(base64) {
+        const contenedor = document.querySelector('.avatar-img');
+        contenedor.innerHTML = `<img src="${base64}" alt="Foto de perfil">`;
+    }
+</script>
+</body>
+</html>
+</file>
+
+<file path="RETE/src/main/resources/static/registrar-taller.html">
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Registrar Nuevo Taller</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #ebebeb; min-height: 100vh; }
+        main { padding: 40px 20px 56px; }
+
+        .tarjeta {
+            max-width: 840px; margin: 0 auto;
+            background: #fff; border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,.25);
+            padding: 34px 46px 40px;
+        }
+        .cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+        .cabecera h2 { margin: 0; font-size: 34px; font-weight: 800; }
+        .cabecera p { margin: 4px 0 24px; font-size: 15px; color: var(--gris-texto); }
+        .volver { color: #111; text-decoration: none; font-size: 15px; white-space: nowrap; margin-top: 10px; }
+        .volver:hover { text-decoration: underline; }
+
+        /* ----- Formulario (cuadrícula de 4 columnas) ----- */
+        form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px 24px; }
+        .c2 { grid-column: span 2; }
+        .c4 { grid-column: span 4; }
+        label { display: block; font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+        input[type="text"], input[type="number"], input[type="time"], select, textarea {
+            width: 100%; height: 48px;
+            border: 1px solid #d0d0d0; border-radius: 6px; background: #fff;
+            font: inherit; font-size: 15px; color: #222; padding: 0 16px;
+        }
+        input::placeholder, textarea::placeholder { color: #aaa; }
+        select {
+            appearance: none; cursor: pointer;
+            background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center;
+            padding-right: 42px;
+        }
+        select:invalid { color: #aaa; }
+        textarea { height: 130px; padding: 14px 16px; resize: vertical; }
+
+        /* ----- Estado (interruptor) ----- */
+        .estado-fila { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .interruptor { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; margin: 0; cursor: pointer; }
+        .interruptor input {
+            appearance: none; width: 46px; height: 27px; border-radius: 99px;
+            background: #bbb; position: relative; cursor: pointer; transition: background .2s; margin: 0;
+        }
+        .interruptor input::after {
+            content: ""; position: absolute; top: 3px; left: 3px;
+            width: 21px; height: 21px; border-radius: 50%; background: #fff; transition: left .2s;
+        }
+        .interruptor input:checked { background: var(--turquesa); }
+        .interruptor input:checked::after { left: 22px; }
+        .nota { font-size: 14px; color: #888; }
+
+        /* ----- Botones ----- */
+        .botones { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .botones .btn { width: 100%; height: 52px; border-radius: 10px; font-size: 17px; text-decoration: none; box-shadow: none; }
+        .btn-contorno { background: #fff; color: var(--turquesa-oscuro); border: 1px solid var(--turquesa); }
+        .btn-contorno:hover { background: #eef9fa; }
+
+        @media (max-width: 600px) {
+            .c2 { grid-column: span 4; }
+            .tarjeta { padding: 18px; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+
+    <button class="menu-btn" id="btn-menu" aria-label="Abrir menú" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="menu-nav" id="menu-nav" aria-label="Menú principal">
+        <div class="menu-usuario">
+            <strong id="menu-nombre">Mauro Bahena Castro</strong>
+            <span id="menu-rol">Administrador</span>
+        </div>
+        <ul>
+            <li><a href="talleres-admin.html">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                Mis talleres</a></li>
+            <li><a href="registrar-taller.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                Registrar taller</a></li>
+        </ul>
+        <div class="menu-salir-wrap">
+            <button type="button" class="menu-salir" onclick="cerrarSesion()">
+                <svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>
+                Cerrar sesión
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main>
+    <section class="tarjeta">
+        <div class="cabecera">
+            <div>
+                <h2 id="titulo-form">Registrar Nuevo Taller</h2>
+                <p>Los campos marcados con (*) son obligatorios</p>
+            </div>
+            <a class="volver" href="talleres-admin.html" id="btn-volver">← Volver</a>
+        </div>
+
+        <!-- Los name coinciden con los campos que ya usa el catálogo (nombreTaller, instructor, dia, etc.) -->
+        <form id="form-taller" onsubmit="guardarTaller(event)">
+            <div class="c2">
+                <label for="nombreTaller">*Nombre del taller</label>
+                <input type="text" id="nombreTaller" name="nombreTaller" placeholder="Ej. Taller de Robótica Básica" required>
+            </div>
+            <div class="c2">
+                <label for="instructor">*Instructor asignado</label>
+                <!-- LÓGICA: cargar las opciones con los instructores del backend -->
+                <select id="instructor" name="instructor" required>
+                    <option value="" disabled selected>Seleccionar instructor...</option>
+                </select>
+            </div>
+
+            <div class="c2">
+                <label for="dia">*Día</label>
+                <select id="dia" name="dia" required>
+                    <option value="" disabled selected>Ej. Lunes, Martes...</option>
+                    <option>Lunes</option>
+                    <option>Martes</option>
+                    <option>Miércoles</option>
+                    <option>Jueves</option>
+                    <option>Viernes</option>
+                    <option>Sábado</option>
+                    <option>Lunes y Miércoles</option>
+                    <option>Martes y Jueves</option>
+                </select>
+            </div>
+            <div>
+                <label for="horaInicio">*Hora de inicio</label>
+                <input type="time" id="horaInicio" name="horaInicio" value="14:00" required>
+            </div>
+            <div>
+                <label for="horaFin">*Hora de fin</label>
+                <input type="time" id="horaFin" name="horaFin" value="16:00" required>
+            </div>
+
+            <div class="c2">
+                <label for="aula">*Aula</label>
+                <input type="text" id="aula" name="aula" placeholder="Ej. Lab. Cómputo 2" required>
+            </div>
+            <div class="c2">
+                <label for="cupoMaximo">*Cupo máximo</label>
+                <input type="number" id="cupoMaximo" name="cupoMaximo" min="1" placeholder="Ej. 20" required>
+            </div>
+
+            <div class="c4">
+                <label for="descripcion">Descripción</label>
+                <textarea id="descripcion" name="descripcion" placeholder="Describe los objetivos y actividades del taller..."></textarea>
+            </div>
+
+            <div class="c4 estado-fila">
+                <label class="interruptor">
+                    <input type="checkbox" id="estado" name="estado" checked onchange="actualizarEstado()">
+                    <span id="estado-texto">Estado: Activo</span>
+                </label>
+                <span class="nota">Inscritos iniciales: 0 • ID automático</span>
+            </div>
+
+            <div class="c4 botones">
+                <a class="btn btn-contorno" href="talleres-admin.html" id="btn-cancelar">Cancelar</a>
+                <button type="submit" class="btn btn-primario" id="btn-registrar">Registrar Taller</button>
+            </div>
+        </form>
+    </section>
+</main>
+<script src="js/rete.js"></script>
+<script>
+    const idEdicion = new URLSearchParams(location.search).get('id');
+    let imagenActual = null;
+
+    function actualizarEstado() {
+        const activo = document.getElementById('estado').checked;
+        document.getElementById('estado-texto').textContent = 'Estado: ' + (activo ? 'Activo' : 'Inactivo');
+    }
+
+    function asegurarOpcionSelect(select, valor) {
+        if (!valor) return;
+        const existe = Array.from(select.options).some(o => o.value === valor);
+        if (!existe) {
+            const opt = document.createElement('option');
+            opt.value = valor;
+            opt.textContent = valor;
+            select.appendChild(opt);
+        }
+    }
+
+    async function cargarInstructores() {
+        const select = document.getElementById('instructor');
+        try {
+            const res = await fetch('/api/auth/admin/todos');
+            const admins = await res.json();
+            admins.forEach(a => asegurarOpcionSelect(select, a.nombreCompleto));
+        } catch (e) {
+            console.error('No se pudieron cargar los instructores', e);
+        }
+    }
+
+    async function cargarTallerParaEditar() {
+        if (!idEdicion) return;
+
+        const res = await fetch(`/api/talleres/${idEdicion}`);
+        if (!res.ok) {
+            alert('No se encontró el taller solicitado.');
+            window.location.href = 'talleres-admin.html';
+            return;
+        }
+
+        const t = await res.json();
+        imagenActual = t.imagen || null;
+
+        document.getElementById('titulo-form').textContent = 'Editar Taller #' + t.idTaller;
+        document.getElementById('btn-registrar').textContent = 'Guardar cambios';
+
+        document.getElementById('nombreTaller').value = t.nombreTaller || '';
+
+        const selectInstructor = document.getElementById('instructor');
+        asegurarOpcionSelect(selectInstructor, t.instructor);
+        selectInstructor.value = t.instructor || '';
+
+        const selectDia = document.getElementById('dia');
+        asegurarOpcionSelect(selectDia, t.dia);
+        selectDia.value = t.dia || '';
+
+        document.getElementById('horaInicio').value = (t.horaInicio || '14:00').substring(0, 5);
+        document.getElementById('horaFin').value = (t.horaFin || '16:00').substring(0, 5);
+        document.getElementById('aula').value = t.aula || '';
+        document.getElementById('cupoMaximo').value = t.cupoMaximo || 1;
+        document.getElementById('descripcion').value = t.descripcion || '';
+        document.getElementById('estado').checked = Boolean(t.activo);
+        actualizarEstado();
+    }
+
+    async function guardarTaller(e) {
         e.preventDefault();
-        // TODO: fetch PUT/POST con los datos de #form-perfil y volver a poner readonly.
+        const horaInicio = document.getElementById('horaInicio').value;
+        const horaFin = document.getElementById('horaFin').value;
+
+        if (horaFin <= horaInicio) {
+            alert('La hora de fin debe ser posterior a la hora de inicio.');
+            return;
+        }
+
+        const payload = {
+            idTaller: idEdicion ? parseInt(idEdicion, 10) : null,
+            nombreTaller: document.getElementById('nombreTaller').value.trim(),
+            instructor: document.getElementById('instructor').value,
+            dia: document.getElementById('dia').value,
+            horaInicio,
+            horaFin,
+            aula: document.getElementById('aula').value.trim(),
+            cupoMaximo: parseInt(document.getElementById('cupoMaximo').value, 10),
+            descripcion: document.getElementById('descripcion').value.trim(),
+            imagen: imagenActual,
+            activo: document.getElementById('estado').checked
+        };
+
+        const res = await fetch('/api/talleres/admin/guardar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        alert(data.mensaje);
+
+        if (data.mensaje && data.mensaje.includes('correctamente')) {
+            window.location.href = 'talleres-admin.html';
+        }
     }
 
-    function editarFoto() {
-        // TODO: document.getElementById('input-foto').click() y subir la imagen elegida.
+    (async () => {
+        await cargarInstructores();
+        await cargarTallerParaEditar();
+    })();
+</script>
+</body>
+</html>
+</file>
+
+<file path="RETE/src/main/resources/static/registro-admin.html">
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Registrar Administrador</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #fff; min-height: 100vh; }
+        main { padding: 48px 16px 56px; }
+
+        .tarjeta {
+            max-width: 780px; margin: 0 auto;
+            background: #eff0ef; border-radius: 12px;
+            box-shadow: 0 3px 10px rgba(0,0,0,.3);
+            padding: 26px 40px 32px;
+        }
+        h2 { margin: 0 0 22px; text-align: center; font-size: 26px; font-weight: 700; color: #6b6b6b; }
+
+        form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; }
+        label { display: block; font-size: 14px; color: #555; margin-bottom: 6px; }
+        input, select {
+            width: 100%; height: 46px;
+            border: 1px solid #cfcfcf; border-radius: 10px; background: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,.2);
+            font: inherit; font-size: 15px; color: #222; padding: 0 14px;
+        }
+        select {
+            appearance: none; cursor: pointer; padding-right: 40px;
+            background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center;
+        }
+        select:invalid { color: #aaa; }
+
+        .botones { grid-column: 1 / -1; display: flex; justify-content: space-between; padding: 12px 10px 0; }
+        .botones .btn { min-width: 150px; height: 44px; font-size: 14px; text-decoration: none; }
+
+        @media (max-width: 640px) {
+            form { grid-template-columns: 1fr; }
+            .tarjeta { padding: 22px 20px 26px; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+</header>
+
+<main>
+    <section class="tarjeta">
+        <h2>Registrar administrador</h2>
+
+        <form id="form-registro-admin" onsubmit="registrarAdmin(event)">
+            <!-- Columna izquierda -->
+            <div>
+                <label for="reg-nombre">Nombre(s)</label>
+                <input type="text" id="reg-nombre" name="nombre" required>
+            </div>
+            <!-- Columna derecha -->
+            <div>
+                <label for="reg-pass">Contraseña</label>
+                <input type="password" id="reg-pass" name="password" required>
+            </div>
+
+            <div>
+                <label for="reg-ap-paterno">Apellido paterno</label>
+                <input type="text" id="reg-ap-paterno" name="apellidoPaterno" required>
+            </div>
+            <div>
+                <label for="reg-pass2">Confirme la contraseña</label>
+                <input type="password" id="reg-pass2" name="confirmarPassword" required>
+            </div>
+
+            <div>
+                <label for="reg-ap-materno">Apellido materno</label>
+                <input type="text" id="reg-ap-materno" name="apellidoMaterno" required>
+            </div>
+            <div>
+                <label for="reg-telefono">Ingrese su teléfono</label>
+                <input type="tel" id="reg-telefono" name="telefono" required>
+            </div>
+
+            <div>
+                <label for="reg-correo">Correo</label>
+                <input type="email" id="reg-correo" name="correo" required>
+            </div>
+            <div>
+                <label for="reg-rol">Ingrese su rol</label>
+                <select id="reg-rol" name="rol" required>
+                    <option value="" disabled selected>Ej. Instructor</option>
+                    <option>Instructor</option>
+                    <option>Docente</option>
+                    <option>Administrador</option>
+                </select>
+            </div>
+
+            <div class="botones">
+                <a class="btn btn-secundario" href="login-admin.html" id="btn-cancelar">Cancelar</a>
+                <button type="submit" class="btn btn-primario" id="btn-registrar">Registrar</button>
+            </div>
+        </form>
+    </section>
+</main>
+
+<script>
+    async function registrarAdmin(e) {
+        e.preventDefault();
+        const nombre = document.getElementById('reg-nombre').value.trim();
+        const apPaterno = document.getElementById('reg-ap-paterno').value.trim();
+        const apMaterno = document.getElementById('reg-ap-materno').value.trim();
+        const correo = document.getElementById('reg-correo').value.trim();
+        const password = document.getElementById('reg-pass').value;
+        const confirmar = document.getElementById('reg-pass2').value;
+        const rol = document.getElementById('reg-rol').value;
+
+        if (password !== confirmar) {
+            alert('Las contraseñas no coinciden.');
+            return;
+        }
+
+        const nombreCompleto = `${nombre} ${apPaterno} ${apMaterno}`.replace(/\s+/g, ' ').trim();
+
+        try {
+            const res = await fetch('/api/auth/admin/registro', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nombreCompleto, correo, password, rol })
+            });
+            const data = await res.json();
+            alert(data.mensaje);
+
+            if (data.exito) {
+                window.location.href = 'login-admin.html';
+            }
+        } catch (err) {
+            alert('Error de conexión al registrar administrador.');
+        }
+    }
+</script>
+</body>
+</html>
+</file>
+
+<file path="RETE/src/main/resources/static/talleres-admin.html">
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RETE - Mis talleres (Docente/Admin)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #f4f4f4; min-height: 100vh; }
+        main { max-width: 1200px; margin: 0 auto; padding: 44px 32px 56px; }
+
+        /* ----- Título ----- */
+        .encabezado { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 22px; }
+        .encabezado h2 { margin: 0; font-size: 40px; font-weight: 800; }
+        .encabezado p { margin: 4px 0 0; font-size: 17px; }
+        .btn-sm { height: 42px; padding: 0 22px; font-size: 14px; text-decoration: none; white-space: nowrap; }
+        .btn-contorno { background: #fff; color: var(--turquesa-oscuro); border: 1px solid var(--turquesa); box-shadow: none; }
+        .btn-contorno:hover { background: #eef9fa; }
+
+        /* ----- Búsqueda y filtro ----- */
+        .controles { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
+        .buscador { position: relative; }
+        .buscador input, .controles select {
+            height: 46px; border: 1px solid #d0d0d0; border-radius: 8px; background: #fff;
+            font: inherit; font-size: 14px; padding: 0 16px;
+        }
+        .buscador input { width: 340px; padding-right: 42px; }
+        .buscador svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 19px; height: 19px; stroke: #555; fill: none; stroke-width: 2; stroke-linecap: round; }
+
+        /* ----- Filas de talleres ----- */
+        #lista-talleres { display: flex; flex-direction: column; gap: 18px; }
+        .fila-taller {
+            display: grid; grid-template-columns: 1.3fr 1fr auto; align-items: center; gap: 30px;
+            background: #fff; border-radius: 10px; box-shadow: 0 1px 5px rgba(0,0,0,.2); padding: 26px 30px;
+        }
+        .nombre { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 19px; font-weight: 700; }
+        .badge { font-size: 12px; font-weight: 600; padding: 3px 11px; border-radius: 5px; }
+        .badge.activo { background: #a9ebdd; color: #0b4a3b; }
+        .badge.lleno { background: #ffc66b; color: #6b4300; }
+        .badge.inactivo { background: #e0e0e0; color: #444; }
+        .horario { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 15px; color: #444; }
+        .horario svg { width: 17px; height: 17px; stroke: #555; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+        .cupo-texto { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; }
+        .cupo-texto b { font-size: 17px; }
+        .barra { height: 11px; background: #d9d9d9; border-radius: 99px; overflow: hidden; }
+        .barra span { display: block; height: 100%; background: #00a9a5; border-radius: 99px; }
+
+        .acciones { display: flex; align-items: center; gap: 14px; }
+        .acciones .btn { box-shadow: none; }
+        .btn-cancelar { border: 0; background: transparent; color: #d11a2a; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; padding: 8px; }
+        .btn-cancelar:hover { text-decoration: underline; }
+
+        /* ----- Pie y paginación ----- */
+        .pie { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 28px; font-size: 14px; }
+        #paginacion { display: flex; gap: 6px; }
+        #paginacion button {
+            min-width: 38px; height: 38px; border: 1px solid #d0d0d0; border-radius: 8px;
+            background: #fff; font: inherit; font-size: 14px; cursor: pointer;
+        }
+        #paginacion button.actual { background: var(--azul); color: #fff; border-color: var(--azul); }
+
+        @media (max-width: 800px) {
+            .fila-taller { grid-template-columns: 1fr; gap: 12px; }
+            .acciones { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="rete-header">
+    <div class="logo-utez">
+        <!-- Coloca aquí el logo de UTEZ (img/utez-logo.png). Si no existe, se muestra el texto "UTEZ" -->
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+
+    <button class="menu-btn" id="btn-menu" aria-label="Abrir menú" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="menu-nav" id="menu-nav" aria-label="Menú principal">
+        <div class="menu-usuario">
+            <strong id="menu-nombre">Mauro Bahena Castro</strong>
+            <span id="menu-rol">Administrador</span>
+        </div>
+        <ul>
+            <li><a href="talleres-admin.html">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                Mis talleres</a></li>
+            <li><a href="registrar-taller.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                Registrar taller</a></li>
+        </ul>
+        <div class="menu-salir-wrap">
+            <button type="button" class="menu-salir" onclick="cerrarSesion()">
+                <svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>
+                Cerrar sesión
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main>
+    <div class="encabezado">
+        <div>
+            <h2>Mis talleres (Docente/Admin)</h2>
+            <p id="docente-nombre">Maestro Mauro Bahena Castro</p>
+        </div>
+        <a class="btn btn-primario btn-sm" href="registrar-taller.html" id="btn-nuevo-taller">+ Registrar nuevo taller</a>
+    </div>
+
+    <div class="controles">
+        <div class="buscador">
+            <input type="text" id="busqueda" placeholder="Buscar taller..." oninput="cargarTalleres()">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        </div>
+        <select id="filtro-estado" onchange="cargarTalleres()">
+            <option value="activos">Estado: Activos</option>
+            <option value="lleno">Estado: Cupo lleno</option>
+            <option value="inactivos">Estado: Inactivos</option>
+            <option value="todos">Estado: Todos</option>
+        </select>
+    </div>
+
+    <!-- LÓGICA: cada .fila-taller se generará con los datos del backend (data-id-taller = id).
+         Por ahora son 3 filas de ejemplo del boceto. -->
+    <div id="lista-talleres">
+
+        <article class="fila-taller" data-id-taller="1">
+            <div>
+                <div class="nombre">Taller de Robótica Básica <span class="badge activo">Activo</span></div>
+                <p class="horario">
+                    <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                    Lun y Mié · 14:00 - 16:00
+                </p>
+            </div>
+            <div>
+                <div class="cupo-texto"><span>Cupo: 17 / 20 inscritos</span><b>85%</b></div>
+                <div class="barra"><span style="width:85%"></span></div>
+            </div>
+            <div class="acciones">
+                <button class="btn btn-contorno btn-sm" onclick="exportarLista(1)">Lista PDF / Excel</button>
+                <a class="btn btn-primario btn-sm" href="registrar-taller.html?id=1">Editar</a>
+                <button class="btn-cancelar" onclick="cancelarTaller(1)">Cancelar</button>
+            </div>
+        </article>
+
+        <article class="fila-taller" data-id-taller="2">
+            <div>
+                <div class="nombre">Desarrollo Web React y Spring Boot <span class="badge lleno">Cupo Lleno</span></div>
+                <p class="horario">
+                    <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                    Mar y Jue · 16:00 - 18:00
+                </p>
+            </div>
+            <div>
+                <div class="cupo-texto"><span>Cupo: 25 / 25 inscritos</span><b>100%</b></div>
+                <div class="barra"><span style="width:100%"></span></div>
+            </div>
+            <div class="acciones">
+                <button class="btn btn-contorno btn-sm" onclick="exportarLista(2)">Lista PDF / Excel</button>
+                <a class="btn btn-primario btn-sm" href="registrar-taller.html?id=2">Editar</a>
+                <button class="btn-cancelar" onclick="cancelarTaller(2)">Cancelar</button>
+            </div>
+        </article>
+
+        <article class="fila-taller" data-id-taller="3">
+            <div>
+                <div class="nombre">Taller de Ajedrez Universitario <span class="badge activo">Activo</span></div>
+                <p class="horario">
+                    <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                    Viernes · 12:00 - 14:00
+                </p>
+            </div>
+            <div>
+                <div class="cupo-texto"><span>Cupo: 12 / 20 inscritos</span><b>60%</b></div>
+                <div class="barra"><span style="width:60%"></span></div>
+            </div>
+            <div class="acciones">
+                <button class="btn btn-contorno btn-sm" onclick="exportarLista(3)">Lista PDF / Excel</button>
+                <a class="btn btn-primario btn-sm" href="registrar-taller.html?id=3">Editar</a>
+                <button class="btn-cancelar" onclick="cancelarTaller(3)">Cancelar</button>
+            </div>
+        </article>
+    </div>
+
+    <div class="pie">
+        <span id="resumen-paginas">Mostrando 1-3 de 6 talleres</span>
+        <div id="paginacion">
+            <button aria-label="Anterior">‹</button>
+            <button class="actual">1</button>
+            <button>2</button>
+            <button aria-label="Siguiente">›</button>
+        </div>
+    </div>
+</main>
+<script src="js/rete.js"></script>
+<script>
+    const usuario = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+    if (!usuario || usuario.rol === 'ESTUDIANTE') {
+        window.location.href = 'login-admin.html';
+    } else if (usuario.nombre) {
+        document.getElementById('docente-nombre').textContent = usuario.nombre;
     }
 
-    cargarPerfil();
+    const POR_PAGINA = 5;
+    let todosLosTalleres = [];
+    let paginaActual = 1;
+
+    async function obtenerTalleresServidor() {
+        const res = await fetch('/api/talleres/admin/todos');
+        todosLosTalleres = await res.json();
+        cargarTalleres();
+    }
+
+    function cargarTalleres() {
+        const texto = document.getElementById('busqueda').value.trim().toLowerCase();
+        const filtroEstado = document.getElementById('filtro-estado').value;
+
+        const filtrados = todosLosTalleres.filter(t => {
+            const coincideTexto = !texto ||
+                (t.nombreTaller && t.nombreTaller.toLowerCase().includes(texto)) ||
+                (t.instructor && t.instructor.toLowerCase().includes(texto));
+
+            if (!coincideTexto) return false;
+
+            const lleno = t.inscritosActuales >= t.cupoMaximo;
+            if (filtroEstado === 'activos') return t.activo && !lleno;
+            if (filtroEstado === 'lleno') return t.activo && lleno;
+            if (filtroEstado === 'inactivos') return !t.activo;
+            return true;
+        });
+
+        const total = filtrados.length;
+        const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+        if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+        const inicio = (paginaActual - 1) * POR_PAGINA;
+        const visibles = filtrados.slice(inicio, inicio + POR_PAGINA);
+
+        const contenedor = document.getElementById('lista-talleres');
+        if (visibles.length === 0) {
+            contenedor.innerHTML = '<p style="background:#fff;padding:20px;border-radius:10px;">No se encontraron talleres con ese filtro.</p>';
+            document.getElementById('resumen-paginas').textContent = 'Mostrando 0 de 0 talleres';
+            document.getElementById('paginacion').innerHTML = '';
+            return;
+        }
+
+        contenedor.innerHTML = visibles.map(t => {
+            const lleno = t.inscritosActuales >= t.cupoMaximo;
+            const porcentaje = t.cupoMaximo > 0 ? Math.min(100, Math.round((t.inscritosActuales / t.cupoMaximo) * 100)) : 0;
+
+            let badgeHtml = '<span class="badge activo">Activo</span>';
+            if (!t.activo) badgeHtml = '<span class="badge inactivo">Inactivo</span>';
+            else if (lleno) badgeHtml = '<span class="badge lleno">Cupo Lleno</span>';
+
+            const hInicio = (t.horaInicio || '').substring(0, 5);
+            const hFin = (t.horaFin || '').substring(0, 5);
+
+            return `
+                <article class="fila-taller" data-id-taller="${t.idTaller}">
+                    <div>
+                        <div class="nombre">
+                            <a href="detalle-taller-admin.html?id=${t.idTaller}" style="color:inherit;text-decoration:none;">
+                                ${t.nombreTaller}
+                            </a>
+                            ${badgeHtml}
+                        </div>
+                        <p class="horario">
+                            <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                            ${t.dia} · ${hInicio} - ${hFin} · ${t.instructor}
+                        </p>
+                    </div>
+                    <div>
+                        <div class="cupo-texto"><span>Cupo: ${t.inscritosActuales} / ${t.cupoMaximo} inscritos</span><b>${porcentaje}%</b></div>
+                        <div class="barra"><span style="width:${porcentaje}%"></span></div>
+                    </div>
+                    <div class="acciones">
+                        <button class="btn btn-contorno btn-sm" onclick="exportarLista(${t.idTaller}, '${t.nombreTaller.replace(/'/g, "\\'")}')">Lista PDF / Excel</button>
+                        <a class="btn btn-primario btn-sm" href="registrar-taller.html?id=${t.idTaller}">Editar</a>
+                        <button class="btn-cancelar" onclick="cancelarTaller(${t.idTaller})">Eliminar</button>
+                    </div>
+                </article>`;
+        }).join('');
+
+        document.getElementById('resumen-paginas').textContent =
+            `Mostrando ${inicio + 1}-${inicio + visibles.length} de ${total} talleres`;
+        pintarPaginacion(totalPaginas);
+    }
+
+    function pintarPaginacion(totalPaginas) {
+        const pag = document.getElementById('paginacion');
+        if (totalPaginas <= 1) { pag.innerHTML = ''; return; }
+
+        let html = `<button ${paginaActual === 1 ? 'disabled' : ''} onclick="cambiarPagina(${paginaActual - 1})" aria-label="Anterior">‹</button>`;
+        for (let i = 1; i <= totalPaginas; i++) {
+            html += `<button class="${i === paginaActual ? 'actual' : ''}" onclick="cambiarPagina(${i})">${i}</button>`;
+        }
+        html += `<button ${paginaActual === totalPaginas ? 'disabled' : ''} onclick="cambiarPagina(${paginaActual + 1})" aria-label="Siguiente">›</button>`;
+        pag.innerHTML = html;
+    }
+
+    function cambiarPagina(n) {
+        paginaActual = n;
+        cargarTalleres();
+    }
+
+    async function exportarLista(idTaller, nombreTaller) {
+        const res = await fetch(`/api/talleres/admin/asistencia/${idTaller}`);
+        const alumnos = await res.json();
+
+        if (alumnos.length === 0) {
+            alert('Aún no hay alumnos inscritos en este taller.');
+            return;
+        }
+
+        const imprimirPdf = confirm(
+            `Se encontraron ${alumnos.length} alumno(s) en "${nombreTaller}".\n\n` +
+            `• Aceptar: Abrir vista para imprimir / guardar como PDF\n` +
+            `• Cancelar: Descargar archivo CSV para Excel`
+        );
+
+        if (imprimirPdf) {
+            const ventana = window.open('', '_blank');
+            ventana.document.write(`
+                <html><head><title>Lista - ${nombreTaller}</title>
+                <style>body{font-family:Arial,sans-serif;padding:24px;}table{width:100%;border-collapse:collapse;margin-top:16px;}th,td{border:1px solid #333;padding:8px;text-align:left;}</style>
+                </head><body>
+                <h2>Lista de Asistencia - ${nombreTaller}</h2>
+                <table>
+                    <thead><tr><th>#</th><th>Folio</th><th>Matrícula</th><th>Nombre</th><th>Grupo</th></tr></thead>
+                    <tbody>
+                        ${alumnos.map((a, idx) => `<tr><td>${idx + 1}</td><td>${a.folio}</td><td>${a.matricula}</td><td>${a.nombre}</td><td>${a.gradoGrupo}</td></tr>`).join('')}
+                    </tbody>
+                </table>
+                <script>window.print();<\/script>
+                </body></html>
+            `);
+            ventana.document.close();
+        } else {
+            const filas = [
+                ['Folio', 'Matricula', 'Nombre', 'Grado y Grupo'],
+                ...alumnos.map(a => [a.folio, a.matricula, `"${a.nombre}"`, a.gradoGrupo])
+            ];
+            const csv = '\uFEFF' + filas.map(f => f.join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `lista_${nombreTaller.toLowerCase().replace(/\s+/g, '_')}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    async function cancelarTaller(idTaller) {
+        if (!confirm('¿Deseas eliminar este taller del sistema?')) return;
+
+        const res = await fetch(`/api/talleres/admin/eliminar/${idTaller}`, { method: 'DELETE' });
+        const data = await res.json();
+
+        // Si tiene alumnos activos, TallerService impide borrarlo y sugiere desactivarlo
+        if (data.mensaje.includes('desactívalo')) {
+            if (confirm(data.mensaje + '\n\n¿Deseas desactivarlo ahora?')) {
+                const taller = todosLosTalleres.find(t => t.idTaller === idTaller);
+                if (taller) {
+                    const resDesactivar = await fetch('/api/talleres/admin/guardar', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...taller, activo: false })
+                    });
+                    const dataDes = await resDesactivar.json();
+                    alert(dataDes.mensaje);
+                }
+            }
+        } else {
+            alert(data.mensaje);
+        }
+        obtenerTalleresServidor();
+    }
+
+    obtenerTalleresServidor();
 </script>
 </body>
 </html>
@@ -1716,6 +3375,64 @@ Write-Output "MVN_CMD=$MAVEN_HOME/bin/$MVN_CMD"
 Proyecto integrador: Registro de Estudiantes a Talleres Escolares (RATE)
 </file>
 
+<file path="RETE/src/main/java/mx/edu/utez/rete/controller/InscripcionController.java">
+package mx.edu.utez.rete.controller;
+
+import mx.edu.utez.rete.model.Taller;
+import mx.edu.utez.rete.service.TallerService;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/talleres")
+@CrossOrigin(origins = "*")
+public class InscripcionController {
+
+    private final TallerService tallerService;
+
+    public InscripcionController(TallerService tallerService) {
+        this.tallerService = tallerService;
+    }
+
+    @GetMapping("/mis-inscripciones")
+    public List<Map<String, Object>> misInscripciones(@RequestParam int idEstudiante) {
+        return tallerService.obtenerInscripcionesAlumno(idEstudiante);
+    }
+
+    @PostMapping("/cancelar")
+    public Map<String, String> cancelar(@RequestParam int idInscripcion, @RequestParam int idEstudiante) {
+        String resultado = tallerService.cancelarInscripcion(idInscripcion, idEstudiante);
+        return Map.of("mensaje", resultado);
+    }
+
+    @GetMapping("/{idTaller}")
+    public org.springframework.http.ResponseEntity<Taller> obtenerPorId(@PathVariable int idTaller) {
+        Taller taller = tallerService.buscarTallerPorIdBinario(idTaller);
+        if (taller == null) {
+            return org.springframework.http.ResponseEntity.notFound().build();
+        }
+        return org.springframework.http.ResponseEntity.ok(taller);
+    }
+
+    @GetMapping("/historial")
+    public List<String> verHistorial() {
+        return tallerService.obtenerHistorial();
+    }
+
+    @GetMapping("/cola-espera")
+    public List<String> verColaEspera() {
+        return tallerService.obtenerColaEspera();
+    }
+
+    @PostMapping("/cola-espera/atender")
+    public Map<String, String> atenderCola() {
+        return Map.of("mensaje", tallerService.atenderSiguienteEnCola());
+    }
+}
+</file>
+
 <file path="RETE/src/main/java/mx/edu/utez/rete/estructuradatos/ListaEnlazada.java">
 package mx.edu.utez.rete.estructuradatos;
 
@@ -1848,6 +3565,8 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
 </file>
 
 <file path="RETE/src/main/resources/static/admin.html">
+<!-- ESTA PANTALLA ESTA OBSOLETA, NO LA BORRE PQ NO SE SI PUEDE CAUSAR ERRORES -->
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -2056,6 +3775,8 @@ package mx.edu.utez.rete.controller;
 import mx.edu.utez.rete.model.Administrador;
 import mx.edu.utez.rete.model.Estudiante;
 import mx.edu.utez.rete.service.AuthService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -2093,6 +3814,31 @@ public class AuthController {
     @GetMapping("/admin/todos")
     public List<Administrador> listarAdmins() {
         return authService.listarAdministradores();
+    }
+
+    @PutMapping("/admin/{id}")
+    public Map<String, Object> actualizarAdmin(@PathVariable int id, @RequestBody Administrador admin) {
+        return authService.actualizarAdministrador(id, admin);
+    }
+
+    @GetMapping("/estudiante/{id}")
+    public ResponseEntity<?> obtenerPerfil(@PathVariable Integer id) {
+        try {
+            return ResponseEntity.ok(authService.obtenerPerfilEstudiante(id));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("mensaje", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/estudiante/{id}")
+    public ResponseEntity<?> actualizarPerfil(@PathVariable Integer id, @RequestBody Map<String, String> datos) {
+        try {
+            return ResponseEntity.ok(authService.actualizarPerfilEstudiante(id, datos));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("mensaje", e.getMessage()));
+        }
     }
 }
 </file>
@@ -2408,45 +4154,54 @@ public class Taller {
         errorConfirmacion.hidden = true;
     }
 
-    async function confirmarInscripcion(e) {
-        e.preventDefault();
-        const usuario = obtenerUsuario();
-        if (!usuario || !usuario.idEstudiante) {
-            cerrarConfirmacion();
-            alert('Tu sesión no es válida. Inicia sesión nuevamente.');
-            window.location.href = 'index.html';
+    async function confirmarInscripcion() {
+        const idEstudiante = sessionStorage.getItem('idEstudiante');
+        const params = new URLSearchParams(window.location.search);
+        const idTaller = params.get('id');
+        const modalMensaje = document.getElementById('modal-mensaje');
+
+        if (!idEstudiante || !idTaller) {
+            modalMensaje.style.color = '#d9534f';
+            modalMensaje.textContent = 'Sesión o taller no válido.';
             return;
         }
 
-        botonConfirmar.disabled = true;
-        botonConfirmar.textContent = 'Inscribiendo...';
-        errorConfirmacion.hidden = true;
-
         try {
-            const params = new URLSearchParams({
-                idEstudiante: usuario.idEstudiante,
-                idTaller
+            const resp = await fetch('http://localhost:8080/api/talleres/inscribir', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    idEstudiante: Number(idEstudiante),
+                    idTaller: Number(idTaller)
+                })
             });
-            const respuesta = await fetch(`/api/talleres/inscribir?${params}`, { method: 'POST' });
-            const datos = await respuesta.json();
-            if (!respuesta.ok) {
-                throw new Error(datos.mensaje || `Error del servidor (${respuesta.status})`);
-            }
-            if (!datos.mensaje || !datos.mensaje.startsWith('OK')) {
-                errorConfirmacion.textContent = datos.mensaje || 'No se pudo completar la inscripción.';
-                errorConfirmacion.hidden = false;
+
+            const datos = await resp.json();
+            const texto = (datos.mensaje || '').toLowerCase();
+
+            // Inscripción confirmada correctamente
+            if (resp.ok && (texto.includes('confirmada') || texto.includes('folio') || texto.startsWith('ok'))) {
+                modalMensaje.style.color = '#28a745';
+                modalMensaje.textContent = datos.mensaje;
+                setTimeout(() => {
+                    window.location.href = 'inscripciones.html';
+                }, 1500);
                 return;
             }
 
-            cerrarConfirmacion();
-            alert(datos.mensaje);
-            window.location.href = 'catalogo.html';
+            // Cupo lleno y enviado a cola de espera (FIFO)
+            if (resp.ok && (texto.includes('espera') || texto.includes('cupo'))) {
+                modalMensaje.style.color = '#e67e22';
+                modalMensaje.textContent = datos.mensaje;
+                return;
+            }
+
+            //Ya inscrito, horario empalmado, taller no disponible, etc.
+            modalMensaje.style.color = '#d9534f';
+            modalMensaje.textContent = datos.mensaje || 'No se pudo completar la inscripción.';
         } catch (error) {
-            errorConfirmacion.textContent = error.message || 'No se pudo completar la inscripción.';
-            errorConfirmacion.hidden = false;
-        } finally {
-            botonConfirmar.disabled = false;
-            botonConfirmar.textContent = 'Inscribirme';
+            modalMensaje.style.color = '#d9534f';
+            modalMensaje.textContent = 'Error de conexión con el servidor.';
         }
     }
 
@@ -2517,10 +4272,327 @@ public class Taller {
         document.getElementById('btn-guardar').classList.toggle('activo');
     }
 
+    function toggleFavorito(idTaller, botonEl) {
+        const idEst = sessionStorage.getItem('idEstudiante') || 'invitado';
+        const key = `favoritos_${idEst}`;
+        let favoritos = JSON.parse(localStorage.getItem(key) || '[]');
+        idTaller = Number(idTaller);
+
+        if (favoritos.includes(idTaller)) {
+            favoritos = favoritos.filter(id => id !== idTaller);
+            if (botonEl) botonEl.classList.remove('activo');
+        } else {
+            favoritos.push(idTaller);
+            if (botonEl) botonEl.classList.add('activo');
+        }
+
+        localStorage.setItem(key, JSON.stringify(favoritos));
+    }
+
     cargarTaller();
 </script>
 </body>
 </html>
+</file>
+
+<file path="RETE/src/main/java/mx/edu/utez/rete/service/AuthService.java">
+package mx.edu.utez.rete.service;
+
+import jakarta.annotation.PostConstruct;
+import mx.edu.utez.rete.estructuradatos.ListaEnlazada;
+import mx.edu.utez.rete.model.Administrador;
+import mx.edu.utez.rete.model.Estudiante;
+import mx.edu.utez.rete.repository.AdministradorRepository;
+import mx.edu.utez.rete.repository.EstudianteRepository;
+import org.springframework.stereotype.Service;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class AuthService {
+
+    private final EstudianteRepository estudianteRepository;
+    private final AdministradorRepository administradorRepository;
+
+    private final ListaEnlazada<Estudiante> estudiantes = new ListaEnlazada<>();
+    private final ListaEnlazada<Administrador> administradores = new ListaEnlazada<>();
+
+    public AuthService(EstudianteRepository estudianteRepository,
+                       AdministradorRepository administradorRepository) {
+        this.estudianteRepository = estudianteRepository;
+        this.administradorRepository = administradorRepository;
+    }
+
+    @PostConstruct
+    public void inicializarUsuarios() {
+        // Aqui se precargan usuarios de prueba en la base de datos
+        if (estudianteRepository.count() == 0) {
+            estudianteRepository.save(new Estudiante(
+                    null, "Stanle Reyes Casimiro", "20253ds108",
+                    "20253ds108@utez.edu.mx", "4D", "1234", "ESTUDIANTE"
+            ));
+        }
+
+        // Aqui se precarga un administrador de prueba en la base de datos
+        if (administradorRepository.count() == 0) {
+            administradorRepository.save(new Administrador(
+                    null, "Coordinador de Talleres", "admin@utez.edu.mx", "admin123", "ADMIN"
+            ));
+        }
+
+        // Aqui se cargan los usuarios de la base de datos a las listas enlazadas
+        for (Estudiante estudiante : estudianteRepository.findAll()) {
+            estudiantes.insertar(estudiante);
+        }
+        for (Administrador administrador : administradorRepository.findAll()) {
+            administradores.insertar(administrador);
+        }
+    }
+
+    // Aqui se manejan las operaciones de autenticación y registro de usuarios y administradores
+    public Map<String, Object> login(String identificador, String contrasena) {
+        Map<String, Object> respuesta = new HashMap<>();
+
+        if (identificador == null || identificador.isBlank() || contrasena == null || contrasena.isBlank()) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Debes ingresar tu correo/matrícula y contraseña.");
+            return respuesta;
+        }
+
+        String idLimpio = identificador.trim();
+
+        // Buscar primero en la ListaEnlazada de Estudiantes
+        Estudiante estEncontrado = estudiantes.buscar(estudiante ->
+                (estudiante.getMatricula().equalsIgnoreCase(idLimpio) ||
+                        estudiante.getCorreo().equalsIgnoreCase(idLimpio)) &&
+                        estudiante.getPassword().equals(contrasena)
+        );
+
+        if (estEncontrado != null) {
+            respuesta.put("exito", true);
+            respuesta.put("mensaje", "Bienvenido, " + estEncontrado.getNombre());
+            Map<String, Object> response = new HashMap<>();
+            response.put("idEstudiante", estEncontrado.getIdEstudiante());
+            response.put("nombre", estEncontrado.getNombre());
+            response.put("matricula", estEncontrado.getMatricula());
+            response.put("correo", estEncontrado.getCorreo());
+            response.put("gradoGrupo", estEncontrado.getGradoGrupo());
+            response.put("rol", "ESTUDIANTE");
+            respuesta.put("datos", response);
+            return respuesta;
+        }
+
+        // Si no es estudiante buscar en la ListaEnlazada de Administradores
+        Administrador adminEncontrado = administradores.buscar(admin ->
+                admin.getCorreo().equalsIgnoreCase(idLimpio) &&
+                        admin.getPassword().equals(contrasena)
+        );
+
+        if (adminEncontrado != null) {
+            respuesta.put("exito", true);
+            respuesta.put("mensaje", "Bienvenido, " + adminEncontrado.getNombreCompleto());
+            respuesta.put("id", adminEncontrado.getId());
+            respuesta.put("nombre", adminEncontrado.getNombreCompleto());
+            respuesta.put("correo", adminEncontrado.getCorreo());
+            respuesta.put("rol", adminEncontrado.getRol());
+            return respuesta;
+        }
+
+        respuesta.put("exito", false);
+        respuesta.put("mensaje", "Credenciales incorrectas.");
+        return respuesta;
+    }
+
+    // Obtener datos actualizados del estudiante
+    public Map<String, Object> obtenerPerfilEstudiante(Integer id) {
+        Estudiante est = estudianteRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Estudiante no encontrado"));
+
+        Map<String, Object> perfil = new HashMap<>();
+        perfil.put("idEstudiante", est.getIdEstudiante());
+        perfil.put("nombre", est.getNombre());
+        perfil.put("matricula", est.getMatricula());
+        perfil.put("correo", est.getCorreo());
+        perfil.put("gradoGrupo", est.getGradoGrupo());
+        return perfil;
+    }
+
+    // Actualizar datos del estudiante
+    public Map<String, Object> actualizarPerfilEstudiante(Integer id, Map<String, String> datos) {
+        Estudiante est = estudianteRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Estudiante no encontrado"));
+
+        if (datos == null) {
+            throw new RuntimeException("No se enviaron datos para actualizar.");
+        }
+
+        if (datos.get("nombre") != null && !datos.get("nombre").isBlank()) {
+            est.setNombre(datos.get("nombre").trim());
+        }
+        if (datos.get("correo") != null && !datos.get("correo").isBlank()) {
+            String correo = datos.get("correo").trim();
+            if (!correo.toLowerCase().endsWith("@utez.edu.mx")) {
+                throw new RuntimeException("Debes usar un correo institucional (@utez.edu.mx).");
+            }
+
+            Estudiante correoOcupado = estudiantes.buscar(estudiante ->
+                    estudiante.getIdEstudiante() != null &&
+                            !estudiante.getIdEstudiante().equals(id) &&
+                            estudiante.getCorreo() != null &&
+                            estudiante.getCorreo().equalsIgnoreCase(correo)
+            );
+            if (correoOcupado != null) {
+                throw new RuntimeException("Ese correo ya está registrado por otro estudiante.");
+            }
+            est.setCorreo(correo);
+        }
+        if (datos.get("gradoGrupo") != null && !datos.get("gradoGrupo").isBlank()) {
+            est.setGradoGrupo(datos.get("gradoGrupo").trim());
+        }
+        if (datos.get("contrasena") != null && !datos.get("contrasena").isBlank()) {
+            est.setPassword(datos.get("contrasena").trim());
+        }
+
+        Estudiante actualizado = estudianteRepository.save(est);
+
+        Estudiante enlazado = estudiantes.buscar(estudiante ->
+                estudiante.getIdEstudiante() != null &&
+                        estudiante.getIdEstudiante().equals(id)
+        );
+        if (enlazado != null) {
+            enlazado.setNombre(actualizado.getNombre());
+            enlazado.setCorreo(actualizado.getCorreo());
+            enlazado.setGradoGrupo(actualizado.getGradoGrupo());
+            enlazado.setPassword(actualizado.getPassword());
+        }
+
+        Map<String, Object> respuesta = obtenerPerfilEstudiante(id);
+        respuesta.put("mensaje", "Perfil actualizado correctamente");
+        return respuesta;
+    }
+
+    public Map<String, Object> registrar(Estudiante nuevo) {
+        Map<String, Object> respuesta = new HashMap<>();
+
+        if (nuevo.getNombre() == null || nuevo.getNombre().isBlank() ||
+                nuevo.getMatricula() == null || nuevo.getMatricula().isBlank() ||
+                nuevo.getCorreo() == null || nuevo.getCorreo().isBlank() ||
+                nuevo.getPassword() == null || nuevo.getPassword().isBlank()) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Todos los campos obligatorios deben llenarse.");
+            return respuesta;
+        }
+
+        if (!nuevo.getCorreo().toLowerCase().endsWith("@utez.edu.mx")) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Debes usar un correo institucional (@utez.edu.mx).");
+            return respuesta;
+        }
+
+        Estudiante duplicado = estudiantes.buscar(estudiante ->
+                estudiante.getMatricula().equalsIgnoreCase(nuevo.getMatricula().trim()) ||
+                        estudiante.getCorreo().equalsIgnoreCase(nuevo.getCorreo().trim())
+        );
+
+        if (duplicado != null) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "La matrícula o el correo ya están registrados.");
+            return respuesta;
+        }
+
+        nuevo.setIdEstudiante(null);
+        nuevo.setRol("ESTUDIANTE");
+
+        Estudiante guardado = estudianteRepository.save(nuevo);
+        estudiantes.insertar(guardado);
+
+        respuesta.put("exito", true);
+        respuesta.put("mensaje", "Registro exitoso. Ya puedes iniciar sesión.");
+        return respuesta;
+    }
+
+    public Map<String, Object> registrarAdministrador(Administrador nuevo) {
+        Map<String, Object> respuesta = new HashMap<>();
+
+        if (nuevo.getNombreCompleto() == null || nuevo.getNombreCompleto().isBlank() ||
+                nuevo.getCorreo() == null || nuevo.getCorreo().isBlank() ||
+                nuevo.getPassword() == null || nuevo.getPassword().isBlank()) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Nombre completo, correo y contraseña son obligatorios.");
+            return respuesta;
+        }
+
+        Administrador duplicado = administradores.buscar(admin ->
+                admin.getCorreo().equalsIgnoreCase(nuevo.getCorreo().trim())
+        );
+
+        if (duplicado != null) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Ya existe un administrador registrado con ese correo.");
+            return respuesta;
+        }
+
+        nuevo.setId(null);
+        if (nuevo.getRol() == null || nuevo.getRol().isBlank()) {
+            nuevo.setRol("ADMIN");
+        }
+
+        Administrador guardado = administradorRepository.save(nuevo);
+        administradores.insertar(guardado);
+
+        respuesta.put("exito", true);
+        respuesta.put("mensaje", "Administrador registrado correctamente.");
+        return respuesta;
+    }
+
+    public Map<String, Object> actualizarAdministrador(int id, Administrador datos) {
+        Map<String, Object> respuesta = new HashMap<>();
+
+        Administrador existente = administradores.buscar(a -> a.getId() != null && a.getId() == id);
+        if (existente == null) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "No se encontró el administrador.");
+            return respuesta;
+        }
+
+        if (datos.getNombreCompleto() == null || datos.getNombreCompleto().isBlank() ||
+                datos.getCorreo() == null || datos.getCorreo().isBlank()) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Nombre y correo son obligatorios.");
+            return respuesta;
+        }
+
+        Administrador correoOcupado = administradores.buscar(a ->
+                a.getId() != id && a.getCorreo().equalsIgnoreCase(datos.getCorreo().trim())
+        );
+        if (correoOcupado != null) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Ese correo ya está en uso por otro administrador.");
+            return respuesta;
+        }
+
+        existente.setNombreCompleto(datos.getNombreCompleto().trim());
+        existente.setCorreo(datos.getCorreo().trim());
+        if (datos.getRol() != null && !datos.getRol().isBlank()) {
+            existente.setRol(datos.getRol().trim());
+        }
+
+        administradorRepository.save(existente);
+
+        respuesta.put("exito", true);
+        respuesta.put("mensaje", "Perfil actualizado correctamente.");
+        respuesta.put("id", existente.getId());
+        respuesta.put("nombre", existente.getNombreCompleto());
+        respuesta.put("correo", existente.getCorreo());
+        respuesta.put("rol", existente.getRol());
+        return respuesta;
+    }
+
+    public List<Administrador> listarAdministradores() {
+        return administradores.toList();
+    }
+}
 </file>
 
 <file path="RETE/src/main/resources/static/index.html">
@@ -2716,10 +4788,8 @@ public class Taller {
 
             <div class="pie-tarjeta">
                 <a href="#" onclick="alternarVista(true)">¿No tienes cuenta?</a>
-                <a href="#" onclick="modoAdministrador(event)">¿Eres administrador?</a>
+                <a href="login-admin.html" onclick="modoAdministrador(event)">¿Eres administrador?</a>
             </div>
-
-            <small class="usuarios-prueba">Usuarios de prueba: <b>20253ds108</b> / <b>1234</b> (Alumno) | <b>admin</b> / <b>admin123</b> (Admin)</small>
         </div>
 
         <!Registro->
@@ -2748,577 +4818,112 @@ public class Taller {
             </div>
         </div>
     </div>
+        </div>
+    </div>
 </main>
 
 <script>
-    function mostrarSesion() {
-        const usuario = JSON.parse(sessionStorage.getItem('usuario'));
-        const div = document.getElementById('info-sesion');
-        if (usuario) {
-            div.innerHTML = `Sesión activa: <b>${usuario.nombre}</b> (${usuario.rol})
-                                 <button onclick="cerrarSesion()">Cerrar sesión</button>`;
-        } else {
-            div.innerHTML = 'No has iniciado sesión.';
-        }
+    const API_URL = 'http://localhost:8080/api/auth';
+
+    function mostrarRegistro(e) {
+        if (e) e.preventDefault();
+        document.getElementById('seccion-login').style.display = 'none';
+        document.getElementById('seccion-registro').style.display = 'block';
     }
 
-    function cerrarSesion() {
-        sessionStorage.removeItem('usuario');
-        mostrarSesion();
+    function mostrarLogin(e) {
+        if (e) e.preventDefault();
+        document.getElementById('seccion-registro').style.display = 'none';
+        document.getElementById('seccion-login').style.display = 'block';
     }
 
-    function alternarVista(mostrarRegistro) {
-        document.getElementById('seccion-login').style.display = mostrarRegistro ? 'none' : 'block';
-        document.getElementById('seccion-registro').style.display = mostrarRegistro ? 'block' : 'none';
-    }
-
-    // Enlace registro
     function modoAdministrador(e) {
-        e.preventDefault();
-        document.getElementById('lbl-login-id').textContent = 'Usuario administrador';
-        document.getElementById('login-id').placeholder = 'Introduce tu usuario';
-        document.getElementById('login-id').focus();
-    }
-
-    function olvidoPassword(e) {
-        e.preventDefault();
-        alert('Para recuperar tu contraseña comunícate con el administrador.');
+        if (e) e.preventDefault();
+        window.location.href = 'login-admin.html';
     }
 
     async function iniciarSesion(e) {
         e.preventDefault();
-        const identificador = document.getElementById('login-id').value;
-        const password = document.getElementById('login-pass').value;
+        const errorEl = document.getElementById('error-login');
+        errorEl.textContent = '';
 
-        const res = await fetch('/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identificador, password })
-        });
-        const data = await res.json();
-
-        alert(data.mensaje);
-        if (data.exito) {
-            sessionStorage.setItem('usuario', JSON.stringify(data));
-            window.location.href = (data.rol === 'ADMIN') ? 'admin.html' : 'catalogo.html';
-        }
-    }
-
-    async function registrarUsuario(e) {
-        e.preventDefault();
-        const nuevo = {
-            nombre: document.getElementById('reg-nombre').value,
-            matricula: document.getElementById('reg-matricula').value,
-            correo: document.getElementById('reg-correo').value,
-            gradoGrupo: document.getElementById('reg-grupo').value,
-            password: document.getElementById('reg-pass').value
+        const payload = {
+            identificador: document.getElementById('login-identificador').value.trim(),
+            contrasena: document.getElementById('login-contrasena').value
         };
 
-        const res = await fetch('/api/auth/registro', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(nuevo)
-        });
-        const data = await res.json();
+        try {
+            const resp = await fetch(`${API_URL}/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const datos = await resp.json();
 
-        alert(data.mensaje);
-        if (data.exito) {
-            alternarVista(false);
+            if (!resp.ok) {
+                errorEl.textContent = datos.mensaje || 'Credenciales incorrectas.';
+                return;
+            }
+
+            sessionStorage.setItem('rol', datos.rol || 'ESTUDIANTE');
+            if (datos.rol === 'ADMIN') {
+                sessionStorage.setItem('idAdmin', datos.idAdmin || datos.id);
+                sessionStorage.setItem('nombre', datos.nombre);
+                window.location.href = 'talleres-admin.html';
+            } else {
+                sessionStorage.setItem('idEstudiante', datos.idEstudiante);
+                sessionStorage.setItem('nombre', datos.nombre);
+                sessionStorage.setItem('matricula', datos.matricula);
+                sessionStorage.setItem('correo', datos.correo || '');
+                sessionStorage.setItem('gradoGrupo', datos.gradoGrupo || '');
+                window.location.href = 'catalogo.html';
+            }
+        } catch (err) {
+            errorEl.textContent = 'No se pudo conectar con el servidor.';
         }
     }
 
-    mostrarSesion();
+    async function registrarEstudiante(e) {
+        e.preventDefault();
+        const msgEl = document.getElementById('mensaje-registro');
+
+        const payload = {
+            nombre: document.getElementById('reg-nombre').value.trim(),
+            matricula: document.getElementById('reg-matricula').value.trim(),
+            correo: document.getElementById('reg-correo').value.trim(),
+            gradoGrupo: document.getElementById('reg-grado').value.trim(),
+            contrasena: document.getElementById('reg-contrasena').value
+        };
+
+        try {
+            const resp = await fetch(`${API_URL}/registro`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const datos = await resp.json();
+
+            if (!resp.ok) {
+                msgEl.style.color = '#d9534f';
+                msgEl.textContent = datos.mensaje || 'Error al registrar estudiante.';
+                return;
+            }
+
+            msgEl.style.color = '#28a745';
+            msgEl.textContent = 'Registro exitoso. Redirigiendo al inicio de sesión...';
+            setTimeout(() => {
+                document.getElementById('form-registro').reset();
+                msgEl.textContent = '';
+                mostrarLogin();
+            }, 1200);
+        } catch (err) {
+            msgEl.style.color = '#d9534f';
+            msgEl.textContent = 'Error de conexión con el servidor.';
+        }
+    }
 </script>
 </body>
 </html>
-</file>
-
-<file path="RETE/src/main/java/mx/edu/utez/rete/service/AuthService.java">
-package mx.edu.utez.rete.service;
-
-import jakarta.annotation.PostConstruct;
-import mx.edu.utez.rete.estructuradatos.ListaEnlazada;
-import mx.edu.utez.rete.model.Administrador;
-import mx.edu.utez.rete.model.Estudiante;
-import mx.edu.utez.rete.repository.AdministradorRepository;
-import mx.edu.utez.rete.repository.EstudianteRepository;
-import org.springframework.stereotype.Service;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-@Service
-public class AuthService {
-
-    private final EstudianteRepository estudianteRepository;
-    private final AdministradorRepository administradorRepository;
-
-    private final ListaEnlazada<Estudiante> estudiantes = new ListaEnlazada<>();
-    private final ListaEnlazada<Administrador> administradores = new ListaEnlazada<>();
-
-    public AuthService(EstudianteRepository estudianteRepository,
-                       AdministradorRepository administradorRepository) {
-        this.estudianteRepository = estudianteRepository;
-        this.administradorRepository = administradorRepository;
-    }
-
-    @PostConstruct
-    public void inicializarUsuarios() {
-        // Aqui se precargan usuarios de prueba en la base de datos
-        if (estudianteRepository.count() == 0) {
-            estudianteRepository.save(new Estudiante(
-                    null, "Stanle Reyes Casimiro", "20253ds108",
-                    "20253ds108@utez.edu.mx", "4D", "1234", "ESTUDIANTE"
-            ));
-        }
-
-        // Aqui se precarga un administrador de prueba en la base de datos
-        if (administradorRepository.count() == 0) {
-            administradorRepository.save(new Administrador(
-                    null, "Coordinador de Talleres", "admin@utez.edu.mx", "admin123", "ADMIN"
-            ));
-        }
-
-        // Aqui se cargan los usuarios de la base de datos a las listas enlazadas
-        for (Estudiante estudiante : estudianteRepository.findAll()) {
-            estudiantes.insertar(estudiante);
-        }
-        for (Administrador administrador : administradorRepository.findAll()) {
-            administradores.insertar(administrador);
-        }
-    }
-
-    // Aqui se manejan las operaciones de autenticación y registro de usuarios y administradores
-    public Map<String, Object> login(String identificador, String contrasena) {
-        Map<String, Object> respuesta = new HashMap<>();
-
-        if (identificador == null || identificador.isBlank() || contrasena == null || contrasena.isBlank()) {
-            respuesta.put("exito", false);
-            respuesta.put("mensaje", "Debes ingresar tu correo/matrícula y contraseña.");
-            return respuesta;
-        }
-
-        String idLimpio = identificador.trim();
-
-        // Buscar primero en la ListaEnlazada de Estudiantes
-        Estudiante estEncontrado = estudiantes.buscar(estudiante ->
-                (estudiante.getMatricula().equalsIgnoreCase(idLimpio) ||
-                        estudiante.getCorreo().equalsIgnoreCase(idLimpio)) &&
-                        estudiante.getPassword().equals(contrasena)
-        );
-
-        if (estEncontrado != null) {
-            respuesta.put("exito", true);
-            respuesta.put("mensaje", "Bienvenido, " + estEncontrado.getNombre());
-            respuesta.put("idEstudiante", estEncontrado.getIdEstudiante());
-            respuesta.put("nombre", estEncontrado.getNombre());
-            respuesta.put("matricula", estEncontrado.getMatricula());
-            respuesta.put("rol", estEncontrado.getRol());
-            return respuesta;
-        }
-
-        // Si no es estudiante buscar en la ListaEnlazada de Administradores
-        Administrador adminEncontrado = administradores.buscar(admin ->
-                admin.getCorreo().equalsIgnoreCase(idLimpio) &&
-                        admin.getPassword().equals(contrasena)
-        );
-
-        if (adminEncontrado != null) {
-            respuesta.put("exito", true);
-            respuesta.put("mensaje", "Bienvenido, " + adminEncontrado.getNombreCompleto());
-            respuesta.put("id", adminEncontrado.getId());
-            respuesta.put("nombre", adminEncontrado.getNombreCompleto());
-            respuesta.put("correo", adminEncontrado.getCorreo());
-            respuesta.put("rol", adminEncontrado.getRol());
-            return respuesta;
-        }
-
-        respuesta.put("exito", false);
-        respuesta.put("mensaje", "Credenciales incorrectas.");
-        return respuesta;
-    }
-
-    public Map<String, Object> registrar(Estudiante nuevo) {
-        Map<String, Object> respuesta = new HashMap<>();
-
-        if (nuevo.getNombre() == null || nuevo.getNombre().isBlank() ||
-                nuevo.getMatricula() == null || nuevo.getMatricula().isBlank() ||
-                nuevo.getCorreo() == null || nuevo.getCorreo().isBlank() ||
-                nuevo.getPassword() == null || nuevo.getPassword().isBlank()) {
-            respuesta.put("exito", false);
-            respuesta.put("mensaje", "Todos los campos obligatorios deben llenarse.");
-            return respuesta;
-        }
-
-        if (!nuevo.getCorreo().toLowerCase().endsWith("@utez.edu.mx")) {
-            respuesta.put("exito", false);
-            respuesta.put("mensaje", "Debes usar un correo institucional (@utez.edu.mx).");
-            return respuesta;
-        }
-
-        Estudiante duplicado = estudiantes.buscar(estudiante ->
-                estudiante.getMatricula().equalsIgnoreCase(nuevo.getMatricula().trim()) ||
-                        estudiante.getCorreo().equalsIgnoreCase(nuevo.getCorreo().trim())
-        );
-
-        if (duplicado != null) {
-            respuesta.put("exito", false);
-            respuesta.put("mensaje", "La matrícula o el correo ya están registrados.");
-            return respuesta;
-        }
-
-        nuevo.setIdEstudiante(null);
-        nuevo.setRol("ESTUDIANTE");
-
-        Estudiante guardado = estudianteRepository.save(nuevo);
-        estudiantes.insertar(guardado);
-
-        respuesta.put("exito", true);
-        respuesta.put("mensaje", "Registro exitoso. Ya puedes iniciar sesión.");
-        return respuesta;
-    }
-
-    public Map<String, Object> registrarAdministrador(Administrador nuevo) {
-        Map<String, Object> respuesta = new HashMap<>();
-
-        if (nuevo.getNombreCompleto() == null || nuevo.getNombreCompleto().isBlank() ||
-                nuevo.getCorreo() == null || nuevo.getCorreo().isBlank() ||
-                nuevo.getPassword() == null || nuevo.getPassword().isBlank()) {
-            respuesta.put("exito", false);
-            respuesta.put("mensaje", "Nombre completo, correo y contraseña son obligatorios.");
-            return respuesta;
-        }
-
-        Administrador duplicado = administradores.buscar(admin ->
-                admin.getCorreo().equalsIgnoreCase(nuevo.getCorreo().trim())
-        );
-
-        if (duplicado != null) {
-            respuesta.put("exito", false);
-            respuesta.put("mensaje", "Ya existe un administrador registrado con ese correo.");
-            return respuesta;
-        }
-
-        nuevo.setId(null);
-        if (nuevo.getRol() == null || nuevo.getRol().isBlank()) {
-            nuevo.setRol("ADMIN");
-        }
-
-        Administrador guardado = administradorRepository.save(nuevo);
-        administradores.insertar(guardado);
-
-        respuesta.put("exito", true);
-        respuesta.put("mensaje", "Administrador registrado correctamente.");
-        return respuesta;
-    }
-
-    public List<Administrador> listarAdministradores() {
-        return administradores.toList();
-    }
-}
-</file>
-
-<file path="RETE/src/main/java/mx/edu/utez/rete/service/TallerService.java">
-package mx.edu.utez.rete.service;
-
-import jakarta.annotation.PostConstruct;
-import mx.edu.utez.rete.estructuradatos.BusquedaBinaria;
-import mx.edu.utez.rete.estructuradatos.Cola;
-import mx.edu.utez.rete.estructuradatos.ListaEnlazada;
-import mx.edu.utez.rete.estructuradatos.Pila;
-import mx.edu.utez.rete.model.Estudiante;
-import mx.edu.utez.rete.model.Inscripcion;
-import mx.edu.utez.rete.model.Taller;
-import mx.edu.utez.rete.repository.EstudianteRepository;
-import mx.edu.utez.rete.repository.InscripcionRepository;
-import mx.edu.utez.rete.repository.TallerRepository;
-import org.springframework.stereotype.Service;
-
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.util.*;
-
-@Service
-public class TallerService {
-
-    private final TallerRepository tallerRepository;
-    private final InscripcionRepository inscripcionRepository;
-    private final EstudianteRepository estudianteRepository;
-
-    // 3 Estructuras de Datos implementadas desde cero
-    private final ListaEnlazada<Taller> talleres = new ListaEnlazada<>();
-    private final ListaEnlazada<Inscripcion> inscripciones = new ListaEnlazada<>();
-    private final Pila<String> historialMovimientos = new Pila<>();
-    private final Cola<String> colaEspera = new Cola<>();
-
-    public TallerService(TallerRepository tallerRepository,
-                         InscripcionRepository inscripcionRepository,
-                         EstudianteRepository estudianteRepository) {
-        this.tallerRepository = tallerRepository;
-        this.inscripcionRepository = inscripcionRepository;
-        this.estudianteRepository = estudianteRepository;
-    }
-
-    @PostConstruct
-    public void inicializarDatos() {
-        if (tallerRepository.count() == 0) {
-            tallerRepository.save(new Taller(null, "Voleibol", "Entrenamiento y torneos", "Prof. Carlos", "Lunes", LocalTime.of(14, 0), LocalTime.of(16, 0), "Cancha 1", "/img/talleres/Voli.png", 20, 16, true));
-            tallerRepository.save(new Taller(null, "Basquetbol", "Fundamentos y práctica", "Prof. Ana", "Lunes", LocalTime.of(15, 0), LocalTime.of(17, 0), "Cancha 2", "/img/talleres/basquet.png", 15, 8, true));
-            tallerRepository.save(new Taller(null, "Pintura", "Técnicas en óleo", "Mtra. Elena", "Miércoles", LocalTime.of(14, 0), LocalTime.of(16, 0), "Aula Arte 2", "/img/talleres/pintura.png", 12, 5, true));
-            tallerRepository.save(new Taller(null, "Canto", "Vocalización y ensamble", "Prof. Luis", "Viernes", LocalTime.of(13, 0), LocalTime.of(15, 0), "Auditorio", "/img/talleres/canto-1.png", 10, 6, true));
-        }
-
-        for (Taller t : tallerRepository.findAll()) {
-            if ("Canto".equalsIgnoreCase(t.getNombreTaller()) &&
-                    (t.getImagen() == null || t.getImagen().isBlank())) {
-                t.setImagen("/img/talleres/canto-1.png");
-                tallerRepository.save(t);
-            }
-            talleres.insertar(t);
-        }
-        for (Inscripcion i : inscripcionRepository.findAll()) {
-            inscripciones.insertar(i);
-        }
-        historialMovimientos.push("Sistema iniciado: " + talleres.getTamanio() + " talleres cargados en memoria.");
-    }
-
-    public List<Taller> obtenerCatalogo(String busqueda, String ordenarPor) {
-        ListaEnlazada<Taller> filtrados = talleres.filtrar(t -> t.isActivo() &&
-                (busqueda == null || busqueda.isBlank() ||
-                        t.getNombreTaller().toLowerCase().contains(busqueda.toLowerCase())));
-
-        if ("nombre".equalsIgnoreCase(ordenarPor)) {
-            filtrados.ordenar(Comparator.comparing(Taller::getNombreTaller));
-        } else if ("cupo".equalsIgnoreCase(ordenarPor)) {
-            filtrados.ordenar(Comparator.comparingInt(t -> (t.getCupoMaximo() - t.getInscritosActuales())));
-        }
-        return filtrados.toList();
-    }
-
-    // Ordena por ID con Burbuja y aplica Búsqueda Binaria
-    public Taller buscarTallerPorIdBinario(int idTaller) {
-        ListaEnlazada<Taller> copiaOrdenada = talleres.filtrar(t -> t.getIdTaller() != null);
-        Comparator<Taller> porId = Comparator.comparingInt(Taller::getIdTaller);
-        copiaOrdenada.ordenar(porId);
-
-        Taller clave = new Taller();
-        clave.setIdTaller(idTaller);
-
-        return BusquedaBinaria.buscar(copiaOrdenada.toList(), clave, porId);
-    }
-
-    public String inscribirAlumno(int idEstudiante, int idTaller) {
-        Inscripcion inscripcionActiva = inscripciones.buscar(
-                i -> i.getIdEstudiante() == idEstudiante && "Confirmada".equalsIgnoreCase(i.getEstado())
-        );
-        if (inscripcionActiva != null) {
-            Taller tallerActual = buscarTallerPorIdBinario(inscripcionActiva.getIdTaller());
-            String nombreActual = (tallerActual != null) ? tallerActual.getNombreTaller() : "otro taller";
-            return "ERROR: Ya estás inscrito en " + nombreActual + ". Solo puedes cursar un taller a la vez; cancélalo primero si deseas cambiar.";
-        }
-
-        // Localizar taller usando Búsqueda Binaria
-        Taller tallerDestino = buscarTallerPorIdBinario(idTaller);
-        if (tallerDestino == null || !tallerDestino.isActivo()) {
-            return "ERROR: El taller no existe o no está activo.";
-        }
-
-        // Si el taller está lleno, encolar al estudiante en la Cola de Espera (FIFO)
-        if ("lleno".equals(tallerDestino.getEstadoCupo())) {
-            Estudiante est = estudianteRepository.findById(idEstudiante).orElse(null);
-            String nombreEst = (est != null) ? est.getNombre() + " (" + est.getMatricula() + ")" : "Estudiante #" + idEstudiante;
-            String turno = nombreEst + " -> Taller: " + tallerDestino.getNombreTaller();
-            colaEspera.encolar(turno);
-            historialMovimientos.push("Cola de espera: " + turno);
-            return "AVISO: El taller ya alcanzó su cupo máximo. Se te agregó a la Cola de Espera en el turno #" + colaEspera.getTamanio() + ".";
-        }
-
-        tallerDestino.setInscritosActuales(tallerDestino.getInscritosActuales() + 1);
-        tallerRepository.save(tallerDestino);
-
-        String folio = "RETE-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        Inscripcion nueva = new Inscripcion(null, folio, idEstudiante, idTaller, LocalDateTime.now(), "Confirmada");
-        Inscripcion guardada = inscripcionRepository.save(nueva);
-        inscripciones.insertar(guardada);
-
-        historialMovimientos.push("Inscripción: Estudiante #" + idEstudiante + " en " + tallerDestino.getNombreTaller() + " (" + folio + ")");
-        return "OK: Inscripción confirmada con folio " + folio;
-    }
-
-    public List<Map<String, Object>> obtenerInscripcionesAlumno(int idEstudiante) {
-        ListaEnlazada<Inscripcion> delAlumno = inscripciones.filtrar(i -> i.getIdEstudiante() == idEstudiante);
-        Estudiante alumno = estudianteRepository.findById(idEstudiante).orElse(null);
-        List<Map<String, Object>> resultado = new ArrayList<>();
-
-        for (Inscripcion insc : delAlumno.toList()) {
-            Taller t = buscarTallerPorIdBinario(insc.getIdTaller());
-            Map<String, Object> detalle = new HashMap<>();
-            detalle.put("idInscripcion", insc.getIdInscripcion());
-            detalle.put("idTaller", insc.getIdTaller());
-            detalle.put("folio", insc.getFolio());
-            detalle.put("estado", insc.getEstado());
-            detalle.put("fechaInscripcion", insc.getFechaInscripcion().toString());
-            detalle.put("nombreAlumno", alumno != null ? alumno.getNombre() : "Estudiante");
-            detalle.put("matricula", alumno != null ? alumno.getMatricula() : "");
-
-            if (t != null) {
-                detalle.put("nombreTaller", t.getNombreTaller());
-                detalle.put("instructor", t.getInstructor());
-                detalle.put("imagen", t.getImagen());
-                detalle.put("horario", t.getDia() + " de " + t.getHoraInicio() + " a " + t.getHoraFin());
-                detalle.put("aula", t.getAula());
-            }
-            resultado.add(detalle);
-        }
-        return resultado;
-    }
-
-    public String cancelarInscripcion(int idInscripcion, int idEstudiante) {
-        Inscripcion insc = inscripciones.buscar(
-                i -> i.getIdInscripcion() == idInscripcion &&
-                        i.getIdEstudiante() == idEstudiante &&
-                        "Confirmada".equalsIgnoreCase(i.getEstado())
-        );
-
-        if (insc == null) {
-            return "ERROR: No se encontró una inscripción activa para cancelar.";
-        }
-
-        insc.setEstado("Cancelada");
-        inscripcionRepository.save(insc);
-
-        Taller taller = buscarTallerPorIdBinario(insc.getIdTaller());
-        String nombreTaller = "Taller #" + insc.getIdTaller();
-        if (taller != null && taller.getInscritosActuales() > 0) {
-            taller.setInscritosActuales(taller.getInscritosActuales() - 1);
-            tallerRepository.save(taller);
-            nombreTaller = taller.getNombreTaller();
-        }
-
-        historialMovimientos.push("Cancelación: Estudiante #" + idEstudiante + " liberó lugar en " + nombreTaller);
-        return "OK: Inscripción cancelada. El cupo ha sido liberado y ya puedes elegir otro taller.";
-    }
-
-    public List<Taller> obtenerTodosParaAdmin() {
-        return talleres.toList();
-    }
-
-    public String guardarTaller(Taller datos) {
-        datos.setImagen(normalizarImagen(datos.getImagen()));
-        if (datos.getCupoMaximo() <= 0) {
-            return "ERROR: El cupo máximo debe ser mayor a cero.";
-        }
-        if (datos.getHoraInicio() == null || datos.getHoraFin() == null ||
-                !datos.getHoraInicio().isBefore(datos.getHoraFin())) {
-            return "ERROR: La hora de inicio debe ser anterior a la hora de fin.";
-        }
-
-        Taller cruceInstructor = talleres.buscar(t ->
-                (datos.getIdTaller() == null || !t.getIdTaller().equals(datos.getIdTaller())) &&
-                        t.isActivo() &&
-                        t.getInstructor().equalsIgnoreCase(datos.getInstructor().trim()) &&
-                        t.getDia().equalsIgnoreCase(datos.getDia()) &&
-                        t.getHoraInicio().isBefore(datos.getHoraFin()) &&
-                        datos.getHoraInicio().isBefore(t.getHoraFin())
-        );
-
-        if (cruceInstructor != null) {
-            return "ERROR: El instructor " + datos.getInstructor() + " ya imparte '" +
-                    cruceInstructor.getNombreTaller() + "' en ese horario.";
-        }
-
-        if (datos.getIdTaller() == null) {
-            datos.setInscritosActuales(0);
-            datos.setActivo(true);
-            Taller guardado = tallerRepository.save(datos);
-            talleres.insertar(guardado);
-            historialMovimientos.push("Admin creó taller: " + guardado.getNombreTaller());
-            return "OK: Taller creado correctamente.";
-        } else {
-            Taller existente = buscarTallerPorIdBinario(datos.getIdTaller());
-            if (existente == null) {
-                return "ERROR: No se encontró el taller a editar.";
-            }
-            if (datos.getCupoMaximo() < existente.getInscritosActuales()) {
-                return "ERROR: El nuevo cupo no puede ser menor a los alumnos ya inscritos (" +
-                        existente.getInscritosActuales() + ").";
-            }
-
-            existente.setNombreTaller(datos.getNombreTaller());
-            existente.setDescripcion(datos.getDescripcion());
-            existente.setInstructor(datos.getInstructor());
-            existente.setDia(datos.getDia());
-            existente.setHoraInicio(datos.getHoraInicio());
-            existente.setHoraFin(datos.getHoraFin());
-            existente.setAula(datos.getAula());
-            existente.setImagen(datos.getImagen());
-            existente.setCupoMaximo(datos.getCupoMaximo());
-            existente.setActivo(datos.isActivo());
-
-            tallerRepository.save(existente);
-            historialMovimientos.push("Admin editó taller: " + existente.getNombreTaller());
-            return "OK: Taller actualizado correctamente.";
-        }
-    }
-
-    private String normalizarImagen(String imagen) {
-        return imagen == null || imagen.isBlank() ? null : imagen.trim();
-    }
-
-    public String eliminarTaller(int idTaller) {
-        Inscripcion tieneActivos = inscripciones.buscar(
-                i -> i.getIdTaller() == idTaller && "Confirmada".equalsIgnoreCase(i.getEstado())
-        );
-        if (tieneActivos != null) {
-            return "ERROR: No puedes eliminar un taller con alumnos inscritos activos. Edítalo y desactívalo en su lugar.";
-        }
-
-        boolean eliminado = talleres.eliminar(t -> t.getIdTaller() == idTaller);
-        if (!eliminado) {
-            return "ERROR: Taller no encontrado.";
-        }
-        tallerRepository.deleteById(idTaller);
-        historialMovimientos.push("Admin eliminó taller #" + idTaller);
-        return "OK: Taller eliminado del sistema.";
-    }
-
-
-    public List<Map<String, Object>> obtenerListaAsistencia(int idTaller) {
-        ListaEnlazada<Inscripcion> inscritosTaller = inscripciones.filtrar(
-                i -> i.getIdTaller() == idTaller && "Confirmada".equalsIgnoreCase(i.getEstado())
-        );
-        List<Map<String, Object>> lista = new ArrayList<>();
-
-        for (Inscripcion insc : inscritosTaller.toList()) {
-            Estudiante est = estudianteRepository.findById(insc.getIdEstudiante()).orElse(null);
-            Map<String, Object> fila = new HashMap<>();
-            fila.put("folio", insc.getFolio());
-            fila.put("matricula", est != null ? est.getMatricula() : "N/A");
-            fila.put("nombre", est != null ? est.getNombre() : "Desconocido");
-            fila.put("gradoGrupo", est != null ? est.getGradoGrupo() : "N/A");
-            lista.add(fila);
-        }
-        return lista;
-    }
-
-    // Métodos para consultar la Pila (LIFO) y la Cola (FIFO)
-    public List<String> obtenerHistorial() {
-        return historialMovimientos.toList();
-    }
-
-    public List<String> obtenerColaEspera() {
-        return colaEspera.toList();
-    }
-
-    public String atenderSiguienteEnCola() {
-        String atendido = colaEspera.desencolar();
-        if (atendido == null) {
-            return "La cola de espera está vacía.";
-        }
-        historialMovimientos.push("Atendido en cola de espera: " + atendido);
-        return "OK: Turno atendido -> " + atendido;
-    }
-}
 </file>
 
 <file path="RETE/src/main/resources/static/catalogo.html">
@@ -3568,23 +5173,40 @@ public class TallerService {
     }
 
     async function inscribir(idTaller) {
-        // 1. Leer los datos del usuario que inició sesión en index.html
+        // Leer los datos del usuario que inició sesión en index.html
         const usuario = JSON.parse(sessionStorage.getItem('usuario'));
 
-        // 2. Validar que haya iniciado sesión antes de inscribir
+        // Validar que haya iniciado sesión antes de inscribir
         if (!usuario || !usuario.idEstudiante) {
             alert('Primero debes iniciar sesión en la pantalla de Inicio.');
             window.location.href = 'index.html';
             return;
         }
 
-        // 3. Enviar el idEstudiante real en lugar del "1" fijo
+        // Enviar el idEstudiante real en lugar del "1" fijo
         const res = await fetch(`/api/talleres/inscribir?idEstudiante=${usuario.idEstudiante}&idTaller=${idTaller}`, {
             method: 'POST'
         });
         const data = await res.json();
         alert(data.mensaje);
         cargarTalleres();
+    }
+
+    function toggleFavorito(idTaller, botonEl) {
+        const idEst = sessionStorage.getItem('idEstudiante') || 'invitado';
+        const key = `favoritos_${idEst}`;
+        let favoritos = JSON.parse(localStorage.getItem(key) || '[]');
+        idTaller = Number(idTaller);
+
+        if (favoritos.includes(idTaller)) {
+            favoritos = favoritos.filter(id => id !== idTaller);
+            if (botonEl) botonEl.classList.remove('activo');
+        } else {
+            favoritos.push(idTaller);
+            if (botonEl) botonEl.classList.add('activo');
+        }
+
+        localStorage.setItem(key, JSON.stringify(favoritos));
     }
 
     cargarTalleres();
@@ -3905,6 +5527,308 @@ public class TallerService {
 </script>
 </body>
 </html>
+</file>
+
+<file path="RETE/src/main/java/mx/edu/utez/rete/service/TallerService.java">
+package mx.edu.utez.rete.service;
+
+import jakarta.annotation.PostConstruct;
+import mx.edu.utez.rete.estructuradatos.BusquedaBinaria;
+import mx.edu.utez.rete.estructuradatos.Cola;
+import mx.edu.utez.rete.estructuradatos.ListaEnlazada;
+import mx.edu.utez.rete.estructuradatos.Pila;
+import mx.edu.utez.rete.model.Estudiante;
+import mx.edu.utez.rete.model.Inscripcion;
+import mx.edu.utez.rete.model.Taller;
+import mx.edu.utez.rete.repository.EstudianteRepository;
+import mx.edu.utez.rete.repository.InscripcionRepository;
+import mx.edu.utez.rete.repository.TallerRepository;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.*;
+
+@Service
+public class TallerService {
+
+    private final TallerRepository tallerRepository;
+    private final InscripcionRepository inscripcionRepository;
+    private final EstudianteRepository estudianteRepository;
+
+    private final ListaEnlazada<Taller> talleres = new ListaEnlazada<>();
+    private final ListaEnlazada<Inscripcion> inscripciones = new ListaEnlazada<>();
+    private final Pila<String> historialMovimientos = new Pila<>();
+    private final Cola<String> colaEspera = new Cola<>();
+
+    public TallerService(TallerRepository tallerRepository,
+                         InscripcionRepository inscripcionRepository,
+                         EstudianteRepository estudianteRepository) {
+        this.tallerRepository = tallerRepository;
+        this.inscripcionRepository = inscripcionRepository;
+        this.estudianteRepository = estudianteRepository;
+    }
+
+    @PostConstruct
+    public void inicializarDatos() {
+        if (tallerRepository.count() == 0) {
+            tallerRepository.save(new Taller(null, "Voleibol", "Entrenamiento y torneos", "Prof. Carlos", "Lunes", LocalTime.of(14, 0), LocalTime.of(16, 0), "Cancha 1", "/img/talleres/Voli.png", 20, 16, true));
+            tallerRepository.save(new Taller(null, "Basquetbol", "Fundamentos y práctica", "Prof. Ana", "Lunes", LocalTime.of(15, 0), LocalTime.of(17, 0), "Cancha 2", "/img/talleres/basquet.png", 15, 8, true));
+            tallerRepository.save(new Taller(null, "Pintura", "Técnicas en óleo", "Mtra. Elena", "Miércoles", LocalTime.of(14, 0), LocalTime.of(16, 0), "Aula Arte 2", "/img/talleres/pintura.png", 12, 5, true));
+            tallerRepository.save(new Taller(null, "Canto", "Vocalización y ensamble", "Prof. Luis", "Viernes", LocalTime.of(13, 0), LocalTime.of(15, 0), "Auditorio", "/img/talleres/canto-1.png", 10, 6, true));
+        }
+
+        for (Taller taller : tallerRepository.findAll()) {
+            if ("Canto".equalsIgnoreCase(taller.getNombreTaller()) &&
+                    (taller.getImagen() == null || taller.getImagen().isBlank())) {
+                taller.setImagen("/img/talleres/canto-1.png");
+                tallerRepository.save(taller);
+            }
+            talleres.insertar(taller);
+        }
+        for (Inscripcion inscripcion : inscripcionRepository.findAll()) {
+            inscripciones.insertar(inscripcion);
+        }
+        historialMovimientos.push("Sistema iniciado: " + talleres.getTamanio() + " talleres cargados en memoria");
+    }
+
+    public List<Taller> obtenerCatalogo(String busqueda, String ordenarPor) {
+        ListaEnlazada<Taller> filtrados = talleres.filtrar(taller -> taller.isActivo() &&
+                (busqueda == null || busqueda.isBlank() ||
+                        taller.getNombreTaller().toLowerCase().contains(busqueda.toLowerCase())));
+
+        if ("nombre".equalsIgnoreCase(ordenarPor)) {
+            filtrados.ordenar(Comparator.comparing(Taller::getNombreTaller));
+        } else if ("cupo".equalsIgnoreCase(ordenarPor)) {
+            filtrados.ordenar(Comparator.comparingInt(taller -> (taller.getCupoMaximo() - taller.getInscritosActuales())));
+        }
+        return filtrados.toList();
+    }
+
+    // Ordena por ID con Burbuja y aplica Busqueda Binaria
+    public Taller buscarTallerPorIdBinario(int idTaller) {
+        ListaEnlazada<Taller> copiaOrdenada = talleres.filtrar(taller -> taller.getIdTaller() != null);
+        Comparator<Taller> porId = Comparator.comparingInt(Taller::getIdTaller);
+        copiaOrdenada.ordenar(porId);
+
+        Taller clave = new Taller();
+        clave.setIdTaller(idTaller);
+
+        return BusquedaBinaria.buscar(copiaOrdenada.toList(), clave, porId);
+    }
+
+    public String inscribirAlumno(int idEstudiante, int idTaller) {
+        Inscripcion inscripcionActiva = inscripciones.buscar(
+                inscripcion -> inscripcion.getIdEstudiante() == idEstudiante && "Confirmada".equalsIgnoreCase(inscripcion.getEstado())
+        );
+        if (inscripcionActiva != null) {
+            Taller tallerActual = buscarTallerPorIdBinario(inscripcionActiva.getIdTaller());
+            String nombreActual = (tallerActual != null) ? tallerActual.getNombreTaller() : "otro taller";
+            return "Hay un error porque ya estas inscrito en " + nombreActual + ". Solo puedes cursar un taller a la vez";
+        }
+
+        // Buscar taller usando Busqueda Binaria
+        Taller tallerDestino = buscarTallerPorIdBinario(idTaller);
+        if (tallerDestino == null || !tallerDestino.isActivo()) {
+            return " El taller no existe o no esta activo :(";
+        }
+
+        // Si el taller esta lleno, ponemos al estudiante en la cola de espera
+        if ("lleno".equals(tallerDestino.getEstadoCupo())) {
+            Estudiante estudiante = estudianteRepository.findById(idEstudiante).orElse(null);
+            String nombreEst = (estudiante != null) ? estudiante.getNombre() + " (" + estudiante.getMatricula() + ")" : "Estudiante #" + idEstudiante;
+            String turno = nombreEst + " -> Taller: " + tallerDestino.getNombreTaller();
+            colaEspera.encolar(turno);
+            historialMovimientos.push("Cola de espera: " + turno);
+            return "El taller ya alcanzo su cupo maximo. Te agregamos a la cola de espera en el turno: " + colaEspera.getTamanio() + " :D";
+        }
+
+        tallerDestino.setInscritosActuales(tallerDestino.getInscritosActuales() + 1);
+        tallerRepository.save(tallerDestino);
+
+        String folio = "RETE-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        Inscripcion nueva = new Inscripcion(null, folio, idEstudiante, idTaller, LocalDateTime.now(), "Confirmada");
+        Inscripcion guardada = inscripcionRepository.save(nueva);
+        inscripciones.insertar(guardada);
+
+        historialMovimientos.push("Inscripción: Estudiante #" + idEstudiante + " en " + tallerDestino.getNombreTaller() + " (" + folio + ")");
+        return "Inscripcion confirmada con folio " + folio;
+    }
+
+    public List<Map<String, Object>> obtenerInscripcionesAlumno(int idEstudiante) {
+        ListaEnlazada<Inscripcion> delAlumno = inscripciones.filtrar(i -> i.getIdEstudiante() == idEstudiante);
+        Estudiante alumno = estudianteRepository.findById(idEstudiante).orElse(null);
+        List<Map<String, Object>> resultado = new ArrayList<>();
+
+        for (Inscripcion inscripcion : delAlumno.toList()) {
+            Taller taller = buscarTallerPorIdBinario(inscripcion.getIdTaller());
+            Map<String, Object> detalle = new HashMap<>();
+            detalle.put("idInscripcion", inscripcion.getIdInscripcion());
+            detalle.put("idTaller", inscripcion.getIdTaller());
+            detalle.put("folio", inscripcion.getFolio());
+            detalle.put("estado", inscripcion.getEstado());
+            detalle.put("fechaInscripcion", inscripcion.getFechaInscripcion().toString());
+            detalle.put("nombreAlumno", alumno != null ? alumno.getNombre() : "Estudiante");
+            detalle.put("matricula", alumno != null ? alumno.getMatricula() : "");
+
+            if (taller != null) {
+                detalle.put("nombreTaller", taller.getNombreTaller());
+                detalle.put("instructor", taller.getInstructor());
+                detalle.put("imagen", taller.getImagen());
+                detalle.put("horario", taller.getDia() + " de " + taller.getHoraInicio() + " a " + taller.getHoraFin());
+                detalle.put("aula", taller.getAula());
+            }
+            resultado.add(detalle);
+        }
+        return resultado;
+    }
+
+    public String cancelarInscripcion(int idInscripcion, int idEstudiante) {
+        Inscripcion inscripcion = inscripciones.buscar(
+                i -> i.getIdInscripcion() == idInscripcion &&
+                        i.getIdEstudiante() == idEstudiante &&
+                        "Confirmada".equalsIgnoreCase(i.getEstado())
+        );
+
+        if (inscripcion == null) {
+            return "No se encontró una inscripción activa para cancelar";
+        }
+
+        inscripcion.setEstado("Cancelada");
+        inscripcionRepository.save(inscripcion);
+
+        Taller taller = buscarTallerPorIdBinario(inscripcion.getIdTaller());
+        String nombreTaller = "Taller #" + inscripcion.getIdTaller();
+        if (taller != null && taller.getInscritosActuales() > 0) {
+            taller.setInscritosActuales(taller.getInscritosActuales() - 1);
+            tallerRepository.save(taller);
+            nombreTaller = taller.getNombreTaller();
+        }
+
+        historialMovimientos.push("Cancelacion: Estudiante #" + idEstudiante + " libero un lugar en " + nombreTaller);
+        return "Inscripción cancelada, el cupo ha sido liberado y ya puedes elegir otro taller";
+    }
+
+    public List<Taller> obtenerTodosParaAdmin() {
+        return talleres.toList();
+    }
+
+    public String guardarTaller(Taller datos) {
+        datos.setImagen(normalizarImagen(datos.getImagen()));
+        if (datos.getCupoMaximo() <= 0) {
+            return "El cupo maximo debe ser mayor a cero";
+        }
+        if (datos.getHoraInicio() == null || datos.getHoraFin() == null ||
+                !datos.getHoraInicio().isBefore(datos.getHoraFin())) {
+            return "La hora de inicio debe ser anterior a la hora de fin";
+        }
+
+        Taller cruceInstructor = talleres.buscar(t ->
+                (datos.getIdTaller() == null || !t.getIdTaller().equals(datos.getIdTaller())) &&
+                        t.isActivo() &&
+                        t.getInstructor().equalsIgnoreCase(datos.getInstructor().trim()) &&
+                        t.getDia().equalsIgnoreCase(datos.getDia()) &&
+                        t.getHoraInicio().isBefore(datos.getHoraFin()) &&
+                        datos.getHoraInicio().isBefore(t.getHoraFin())
+        );
+
+        if (cruceInstructor != null) {
+            return "El instructor " + datos.getInstructor() + " ya imparte " +
+                    cruceInstructor.getNombreTaller() + " en ese horario";
+        }
+
+        if (datos.getIdTaller() == null) {
+            datos.setInscritosActuales(0);
+            datos.setActivo(true);
+            Taller guardado = tallerRepository.save(datos);
+            talleres.insertar(guardado);
+            historialMovimientos.push("Admin crea taller: " + guardado.getNombreTaller());
+            return "Taller creado correctamente";
+        } else {
+            Taller existente = buscarTallerPorIdBinario(datos.getIdTaller());
+            if (existente == null) {
+                return "No se encontro el taller a editar";
+            }
+            if (datos.getCupoMaximo() < existente.getInscritosActuales()) {
+                return "El nuevo cupo no puede ser menor a los alumnos ya inscritos (" +
+                        existente.getInscritosActuales() + ")";
+            }
+
+            existente.setNombreTaller(datos.getNombreTaller());
+            existente.setDescripcion(datos.getDescripcion());
+            existente.setInstructor(datos.getInstructor());
+            existente.setDia(datos.getDia());
+            existente.setHoraInicio(datos.getHoraInicio());
+            existente.setHoraFin(datos.getHoraFin());
+            existente.setAula(datos.getAula());
+            existente.setImagen(datos.getImagen());
+            existente.setCupoMaximo(datos.getCupoMaximo());
+            existente.setActivo(datos.isActivo());
+
+            tallerRepository.save(existente);
+            historialMovimientos.push("Admin edito taller: " + existente.getNombreTaller());
+            return "Taller actualizado correctamente";
+        }
+    }
+
+    private String normalizarImagen(String imagen) {
+        return imagen == null || imagen.isBlank() ? null : imagen.trim();
+    }
+
+    public String eliminarTaller(int idTaller) {
+        Inscripcion tieneActivos = inscripciones.buscar(
+                i -> i.getIdTaller() == idTaller && "Confirmada".equalsIgnoreCase(i.getEstado())
+        );
+        if (tieneActivos != null) {
+            return "No puedes eliminar un taller con alumnos inscritos activos. Edítalo y desactívalo en su lugar";
+        }
+
+        boolean eliminado = talleres.eliminar(t -> t.getIdTaller() == idTaller);
+        if (!eliminado) {
+            return "Taller no encontrado.";
+        }
+        tallerRepository.deleteById(idTaller);
+        historialMovimientos.push("Admin eliminó taller #" + idTaller);
+        return "Taller eliminado del sistema.";
+    }
+
+
+    public List<Map<String, Object>> obtenerListaAsistencia(int idTaller) {
+        ListaEnlazada<Inscripcion> inscritosTaller = inscripciones.filtrar(
+                i -> i.getIdTaller() == idTaller && "Confirmada".equalsIgnoreCase(i.getEstado())
+        );
+        List<Map<String, Object>> lista = new ArrayList<>();
+
+        for (Inscripcion inscripcion : inscritosTaller.toList()) {
+            Estudiante estudiante = estudianteRepository.findById(inscripcion.getIdEstudiante()).orElse(null);
+            Map<String, Object> fila = new HashMap<>();
+            fila.put("folio", inscripcion.getFolio());
+            fila.put("matricula", estudiante != null ? estudiante.getMatricula() : "N/A");
+            fila.put("nombre", estudiante != null ? estudiante.getNombre() : "Desconocido");
+            fila.put("gradoGrupo", estudiante != null ? estudiante.getGradoGrupo() : "N/A");
+            lista.add(fila);
+        }
+        return lista;
+    }
+
+    // Métodos para consultar la Pila (LIFO) y la Cola (FIFO)
+    public List<String> obtenerHistorial() {
+        return historialMovimientos.toList();
+    }
+
+    public List<String> obtenerColaEspera() {
+        return colaEspera.toList();
+    }
+
+    public String atenderSiguienteEnCola() {
+        String atendido = colaEspera.desencolar();
+        if (atendido == null) {
+            return "La cola de espera está vacia.";
+        }
+        historialMovimientos.push("Atendido en cola de espera: " + atendido);
+        return "Turno atendido -> " + atendido;
+    }
+}
 </file>
 
 </files>

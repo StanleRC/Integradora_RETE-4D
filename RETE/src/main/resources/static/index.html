@@ -168,7 +168,7 @@
 
     <div class="tarjeta">
 
-        <!-Login->
+        <!-- Login -->
         <div id="seccion-login">
             <form onsubmit="iniciarSesion(event)">
                 <label for="login-id" id="lbl-login-id">Matrícula</label>
@@ -185,15 +185,17 @@
 
                 <button type="submit" class="btn">Iniciar sesión</button>
             </form>
+            <p id="error-login" aria-live="polite" style="color:#d9534f;font-size:13px;margin:12px 0 0;"></p>
 
             <a href="#" class="olvido" onclick="olvidoPassword(event)">¿Olvidaste la contraseña?</a>
 
             <div class="pie-tarjeta">
                 <a href="#" onclick="alternarVista(true)">¿No tienes cuenta?</a>
-                <a href="#" onclick="modoAdministrador(event)">¿Eres administrador?</a>
+                <a href="login-admin.html" onclick="modoAdministrador(event)">¿Eres administrador?</a>
+            </div>
+        </div>
 
-
-        <!Registro->
+        <!-- Registro -->
         <div id="seccion-registro" style="display:none;">
             <h2 class="titulo" style="margin-top:0;">Registro de estudiante</h2>
             <form onsubmit="registrarUsuario(event)">
@@ -214,92 +216,143 @@
 
                 <button type="submit" class="btn">Crear cuenta</button>
             </form>
+            <p id="mensaje-registro" aria-live="polite" style="font-size:13px;margin:12px 0 0;"></p>
             <div class="pie-tarjeta" style="justify-content:center;">
                 <a href="#" onclick="alternarVista(false)">¿Ya tienes cuenta? Inicia sesión</a>
             </div>
         </div>
     </div>
-        </div>
-    </div>
 </main>
-<script>
-    function mostrarSesion() {
-        const usuario = JSON.parse(sessionStorage.getItem('usuario'));
-        const div = document.getElementById('info-sesion');
-        if (usuario) {
-            div.innerHTML = `Sesión activa: <b>${usuario.nombre}</b> (${usuario.rol})
-                                 <button onclick="cerrarSesion()">Cerrar sesión</button>`;
-        } else {
-            div.innerHTML = 'No has iniciado sesión.';
-        }
-    }
 
-    function cerrarSesion() {
-        sessionStorage.removeItem('usuario');
-        mostrarSesion();
-    }
+<script>
+    const API_URL = '/api/auth';
 
     function alternarVista(mostrarRegistro) {
         document.getElementById('seccion-login').style.display = mostrarRegistro ? 'none' : 'block';
         document.getElementById('seccion-registro').style.display = mostrarRegistro ? 'block' : 'none';
+        document.getElementById('error-login').textContent = '';
+        document.getElementById('mensaje-registro').textContent = '';
     }
 
-    // Enlace registro
-    function modoAdministrador(e) {
-        e.preventDefault();
-        document.getElementById('lbl-login-id').textContent = 'Usuario administrador';
-        document.getElementById('login-id').placeholder = 'Introduce tu usuario';
-        document.getElementById('login-id').focus();
+    function mostrarSesion() {
+        let usuario = null;
+        try {
+            usuario = JSON.parse(sessionStorage.getItem('usuario'));
+        } catch (error) {
+            usuario = null;
+        }
+
+        const contenedor = document.getElementById('info-sesion');
+        if (usuario) {
+            const datos = usuario.datos || usuario;
+            contenedor.innerHTML =
+                `Sesión activa: <b>${datos.nombre || ''}</b> (${datos.rol || 'ESTUDIANTE'})
+                 <button type="button" onclick="cerrarSesion()">Cerrar sesión</button>`;
+        } else {
+            contenedor.textContent = 'No hay una sesión iniciada.';
+        }
     }
 
-    function olvidoPassword(e) {
-        e.preventDefault();
+    function cerrarSesion() {
+        sessionStorage.clear();
+        mostrarSesion();
+    }
+
+    function modoAdministrador(event) {
+        event.preventDefault();
+        window.location.href = 'login-admin.html';
+    }
+
+    function olvidoPassword(event) {
+        event.preventDefault();
         alert('Para recuperar tu contraseña comunícate con el administrador.');
     }
 
-    async function iniciarSesion(e) {
-        e.preventDefault();
-        const identificador = document.getElementById('login-id').value;
-        const password = document.getElementById('login-pass').value;
+    async function iniciarSesion(event) {
+        event.preventDefault();
+        const mensaje = document.getElementById('error-login');
+        mensaje.textContent = '';
 
-        const res = await fetch('/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identificador, password })
-        });
-        const data = await res.json();
+        const payload = {
+            identificador: document.getElementById('login-id').value.trim(),
+            password: document.getElementById('login-pass').value
+        };
 
-        alert(data.mensaje);
-        if (data.exito) {
-            sessionStorage.setItem('usuario', JSON.stringify(data));
-            window.location.href = (data.rol === 'ADMIN') ? 'catalogo.html' : 'catalogo.html';
+        if (!payload.identificador || !payload.password) {
+            mensaje.textContent = 'Ingresa tu matrícula o correo y contraseña.';
+            return;
+        }
+
+        try {
+            const respuesta = await fetch(`${API_URL}/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const datos = await respuesta.json();
+
+            if (!respuesta.ok || !datos.exito) {
+                mensaje.textContent = datos.mensaje || 'Credenciales incorrectas.';
+                return;
+            }
+
+            const datosSesion = datos.datos
+                ? { ...datos.datos, exito: datos.exito, mensaje: datos.mensaje }
+                : { ...datos, exito: datos.exito, mensaje: datos.mensaje };
+            sessionStorage.setItem('usuario', JSON.stringify(datosSesion));
+
+            window.location.href = datosSesion.rol === 'ADMIN'
+                ? 'talleres-admin.html'
+                : 'catalogo.html';
+        } catch (error) {
+            mensaje.textContent = 'No se pudo conectar con el servidor.';
         }
     }
 
-    async function registrarUsuario(e) {
-        e.preventDefault();
-        const nuevo = {
-            nombre: document.getElementById('reg-nombre').value,
-            matricula: document.getElementById('reg-matricula').value,
-            correo: document.getElementById('reg-correo').value,
-            gradoGrupo: document.getElementById('reg-grupo').value,
+    async function registrarUsuario(event) {
+        event.preventDefault();
+        const mensaje = document.getElementById('mensaje-registro');
+        mensaje.textContent = '';
+
+        const nuevoEstudiante = {
+            nombre: document.getElementById('reg-nombre').value.trim(),
+            matricula: document.getElementById('reg-matricula').value.trim(),
+            correo: document.getElementById('reg-correo').value.trim(),
+            gradoGrupo: document.getElementById('reg-grupo').value.trim(),
             password: document.getElementById('reg-pass').value
         };
 
-        const res = await fetch('/api/auth/registro', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(nuevo)
-        });
-        const data = await res.json();
+        if (Object.values(nuevoEstudiante).some(valor => !valor)) {
+            mensaje.style.color = '#d9534f';
+            mensaje.textContent = 'Todos los campos son obligatorios.';
+            return;
+        }
 
-        alert(data.mensaje);
-        if (data.exito) {
-            alternarVista(false);
+        try {
+            const respuesta = await fetch(`${API_URL}/registro`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(nuevoEstudiante)
+            });
+            const datos = await respuesta.json();
+
+            if (!respuesta.ok || !datos.exito) {
+                mensaje.style.color = '#d9534f';
+                mensaje.textContent = datos.mensaje || 'No se pudo registrar al estudiante.';
+                return;
+            }
+
+            mensaje.style.color = '#28a745';
+            mensaje.textContent = 'Registro exitoso. Ya puedes iniciar sesión.';
+            event.target.reset();
+            setTimeout(() => alternarVista(false), 1200);
+        } catch (error) {
+            mensaje.style.color = '#d9534f';
+            mensaje.textContent = 'Error de conexión con el servidor.';
         }
     }
 
-    mostrarSesion();
+    document.addEventListener('DOMContentLoaded', mostrarSesion);
 </script>
 </body>
 </html>
