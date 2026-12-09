@@ -171,28 +171,85 @@
         </section>
     </div>
 </main>
-
 <script src="js/rete.js"></script>
 <script>
-    // ===== Lógica pendiente =====
+    let modoEdicion = false;
+
     function cargarPerfil() {
-        // TODO: leer sessionStorage.getItem('usuario') y/o hacer fetch al backend
-        //       para rellenar #perfil-id, #perfil-correo, #perfil-nombre, #perfil-rol,
-        //       #perfil-nombre-lateral y #perfil-rol-lateral.
+        const usuario = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+        if (!usuario || usuario.rol === 'ESTUDIANTE') {
+            window.location.href = 'login-admin.html';
+            return;
+        }
+
+        document.getElementById('perfil-id').value = usuario.id || '';
+        document.getElementById('perfil-correo').value = usuario.correo || '';
+        document.getElementById('perfil-nombre').value = usuario.nombre || '';
+        document.getElementById('perfil-rol').value = usuario.rol || 'ADMIN';
+        document.getElementById('perfil-nombre-lateral').textContent = usuario.nombre || '';
+        document.getElementById('perfil-rol-lateral').textContent = usuario.rol || 'Administrador';
     }
 
     function editarPerfil() {
-        // TODO: quitar readonly de los campos editables (nombre, correo), cambiar el texto del
-        //       botón a "Guardar" y enviar el formulario (guardarPerfil).
+        const inputNombre = document.getElementById('perfil-nombre');
+        const inputCorreo = document.getElementById('perfil-correo');
+        const btn = document.getElementById('btn-editar-perfil');
+
+        if (!modoEdicion) {
+            modoEdicion = true;
+            inputNombre.removeAttribute('readonly');
+            inputCorreo.removeAttribute('readonly');
+            inputNombre.focus();
+            btn.textContent = 'Guardar';
+        } else {
+            document.getElementById('form-perfil-admin').requestSubmit();
+        }
     }
 
-    function guardarPerfil(e) {
+    async function guardarPerfil(e) {
         e.preventDefault();
-        // TODO: fetch PUT/POST con los datos de #form-perfil-admin y volver a poner readonly.
+        const usuario = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+        if (!usuario || !usuario.id) return;
+
+        const nombreCompleto = document.getElementById('perfil-nombre').value.trim();
+        const correo = document.getElementById('perfil-correo').value.trim();
+
+        const res = await fetch(`/api/auth/admin/${usuario.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombreCompleto, correo, rol: usuario.rol })
+        });
+        const data = await res.json();
+        alert(data.mensaje);
+
+        if (data.exito) {
+            const actualizado = { ...usuario, nombre: data.nombre, correo: data.correo };
+            sessionStorage.setItem('usuario', JSON.stringify(actualizado));
+
+            document.getElementById('perfil-nombre').setAttribute('readonly', true);
+            document.getElementById('perfil-correo').setAttribute('readonly', true);
+            document.getElementById('perfil-nombre-lateral').textContent = data.nombre;
+            const menuNombre = document.getElementById('menu-nombre');
+            if (menuNombre) menuNombre.textContent = data.nombre;
+
+            document.getElementById('btn-editar-perfil').textContent = 'Editar Perfil';
+            modoEdicion = false;
+        }
     }
 
     function editarFoto() {
-        // TODO: document.getElementById('input-foto').click() y subir la imagen elegida.
+        const input = document.getElementById('input-foto');
+        input.onchange = () => {
+            const archivo = input.files[0];
+            if (!archivo) return;
+            const lector = new FileReader();
+            lector.onload = (ev) => {
+                document.querySelector('.avatar-img').innerHTML =
+                    `<img id="foto-perfil" src="${ev.target.result}" alt="Foto de perfil">`;
+            };
+            lector.readAsDataURL(archivo);
+        };
+        input.click();
     }
 
     cargarPerfil();

@@ -199,32 +199,192 @@
         </div>
     </div>
 </main>
-
 <script src="js/rete.js"></script>
 <script>
-    const usuario = JSON.parse(sessionStorage.getItem('usuario'));
-    if (usuario && usuario.nombre) {
-        document.getElementById('docente-nombre').textContent = 'Maestro ' + usuario.nombre;
+    const usuario = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+    if (!usuario || usuario.rol === 'ESTUDIANTE') {
+        window.location.href = 'login-admin.html';
+    } else if (usuario.nombre) {
+        document.getElementById('docente-nombre').textContent = usuario.nombre;
     }
 
-    // ===== Lógica pendiente =====
+    const POR_PAGINA = 5;
+    let todosLosTalleres = [];
+    let paginaActual = 1;
+
+    async function obtenerTalleresServidor() {
+        const res = await fetch('/api/talleres/admin/todos');
+        todosLosTalleres = await res.json();
+        cargarTalleres();
+    }
+
     function cargarTalleres() {
-        // TODO: leer #busqueda y #filtro-estado, hacer fetch a la API de talleres del docente
-        //       y generar las .fila-taller dentro de #lista-talleres (mismo HTML de las filas de ejemplo).
-        //       Ancho de la barra: style="width: inscritos/cupoMaximo*100 %".
-        //       Etiqueta: "Cupo Lleno" (clase lleno) si inscritos == cupo, si no "Activo".
-        //       Actualizar #resumen-paginas y los botones de #paginacion.
+        const texto = document.getElementById('busqueda').value.trim().toLowerCase();
+        const filtroEstado = document.getElementById('filtro-estado').value;
+
+        const filtrados = todosLosTalleres.filter(t => {
+            const coincideTexto = !texto ||
+                (t.nombreTaller && t.nombreTaller.toLowerCase().includes(texto)) ||
+                (t.instructor && t.instructor.toLowerCase().includes(texto));
+
+            if (!coincideTexto) return false;
+
+            const lleno = t.inscritosActuales >= t.cupoMaximo;
+            if (filtroEstado === 'activos') return t.activo && !lleno;
+            if (filtroEstado === 'lleno') return t.activo && lleno;
+            if (filtroEstado === 'inactivos') return !t.activo;
+            return true;
+        });
+
+        const total = filtrados.length;
+        const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+        if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+        const inicio = (paginaActual - 1) * POR_PAGINA;
+        const visibles = filtrados.slice(inicio, inicio + POR_PAGINA);
+
+        const contenedor = document.getElementById('lista-talleres');
+        if (visibles.length === 0) {
+            contenedor.innerHTML = '<p style="background:#fff;padding:20px;border-radius:10px;">No se encontraron talleres con ese filtro.</p>';
+            document.getElementById('resumen-paginas').textContent = 'Mostrando 0 de 0 talleres';
+            document.getElementById('paginacion').innerHTML = '';
+            return;
+        }
+
+        contenedor.innerHTML = visibles.map(t => {
+            const lleno = t.inscritosActuales >= t.cupoMaximo;
+            const porcentaje = t.cupoMaximo > 0 ? Math.min(100, Math.round((t.inscritosActuales / t.cupoMaximo) * 100)) : 0;
+
+            let badgeHtml = '<span class="badge activo">Activo</span>';
+            if (!t.activo) badgeHtml = '<span class="badge inactivo">Inactivo</span>';
+            else if (lleno) badgeHtml = '<span class="badge lleno">Cupo Lleno</span>';
+
+            const hInicio = (t.horaInicio || '').substring(0, 5);
+            const hFin = (t.horaFin || '').substring(0, 5);
+
+            return `
+                <article class="fila-taller" data-id-taller="${t.idTaller}">
+                    <div>
+                        <div class="nombre">
+                            <a href="detalle-taller-admin.html?id=${t.idTaller}" style="color:inherit;text-decoration:none;">
+                                ${t.nombreTaller}
+                            </a>
+                            ${badgeHtml}
+                        </div>
+                        <p class="horario">
+                            <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                            ${t.dia} · ${hInicio} - ${hFin} · ${t.instructor}
+                        </p>
+                    </div>
+                    <div>
+                        <div class="cupo-texto"><span>Cupo: ${t.inscritosActuales} / ${t.cupoMaximo} inscritos</span><b>${porcentaje}%</b></div>
+                        <div class="barra"><span style="width:${porcentaje}%"></span></div>
+                    </div>
+                    <div class="acciones">
+                        <button class="btn btn-contorno btn-sm" onclick="exportarLista(${t.idTaller}, '${t.nombreTaller.replace(/'/g, "\\'")}')">Lista PDF / Excel</button>
+                        <a class="btn btn-primario btn-sm" href="registrar-taller.html?id=${t.idTaller}">Editar</a>
+                        <button class="btn-cancelar" onclick="cancelarTaller(${t.idTaller})">Eliminar</button>
+                    </div>
+                </article>`;
+        }).join('');
+
+        document.getElementById('resumen-paginas').textContent =
+            `Mostrando ${inicio + 1}-${inicio + visibles.length} de ${total} talleres`;
+        pintarPaginacion(totalPaginas);
     }
 
-    function exportarLista(idTaller) {
-        // TODO: descargar/imprimir la lista de inscritos del taller (PDF o Excel).
+    function pintarPaginacion(totalPaginas) {
+        const pag = document.getElementById('paginacion');
+        if (totalPaginas <= 1) { pag.innerHTML = ''; return; }
+
+        let html = `<button ${paginaActual === 1 ? 'disabled' : ''} onclick="cambiarPagina(${paginaActual - 1})" aria-label="Anterior">‹</button>`;
+        for (let i = 1; i <= totalPaginas; i++) {
+            html += `<button class="${i === paginaActual ? 'actual' : ''}" onclick="cambiarPagina(${i})">${i}</button>`;
+        }
+        html += `<button ${paginaActual === totalPaginas ? 'disabled' : ''} onclick="cambiarPagina(${paginaActual + 1})" aria-label="Siguiente">›</button>`;
+        pag.innerHTML = html;
     }
 
-    function cancelarTaller(idTaller) {
-        // TODO: confirm() y POST al backend para cancelar el taller; luego cargarTalleres().
+    function cambiarPagina(n) {
+        paginaActual = n;
+        cargarTalleres();
     }
 
-    cargarTalleres();
+    async function exportarLista(idTaller, nombreTaller) {
+        const res = await fetch(`/api/talleres/admin/asistencia/${idTaller}`);
+        const alumnos = await res.json();
+
+        if (alumnos.length === 0) {
+            alert('Aún no hay alumnos inscritos en este taller.');
+            return;
+        }
+
+        const imprimirPdf = confirm(
+            `Se encontraron ${alumnos.length} alumno(s) en "${nombreTaller}".\n\n` +
+            `• Aceptar: Abrir vista para imprimir / guardar como PDF\n` +
+            `• Cancelar: Descargar archivo CSV para Excel`
+        );
+
+        if (imprimirPdf) {
+            const ventana = window.open('', '_blank');
+            ventana.document.write(`
+                <html><head><title>Lista - ${nombreTaller}</title>
+                <style>body{font-family:Arial,sans-serif;padding:24px;}table{width:100%;border-collapse:collapse;margin-top:16px;}th,td{border:1px solid #333;padding:8px;text-align:left;}</style>
+                </head><body>
+                <h2>Lista de Asistencia - ${nombreTaller}</h2>
+                <table>
+                    <thead><tr><th>#</th><th>Folio</th><th>Matrícula</th><th>Nombre</th><th>Grupo</th></tr></thead>
+                    <tbody>
+                        ${alumnos.map((a, idx) => `<tr><td>${idx + 1}</td><td>${a.folio}</td><td>${a.matricula}</td><td>${a.nombre}</td><td>${a.gradoGrupo}</td></tr>`).join('')}
+                    </tbody>
+                </table>
+                <script>window.print();<\/script>
+                </body></html>
+            `);
+            ventana.document.close();
+        } else {
+            const filas = [
+                ['Folio', 'Matricula', 'Nombre', 'Grado y Grupo'],
+                ...alumnos.map(a => [a.folio, a.matricula, `"${a.nombre}"`, a.gradoGrupo])
+            ];
+            const csv = '\uFEFF' + filas.map(f => f.join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `lista_${nombreTaller.toLowerCase().replace(/\s+/g, '_')}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    async function cancelarTaller(idTaller) {
+        if (!confirm('¿Deseas eliminar este taller del sistema?')) return;
+
+        const res = await fetch(`/api/talleres/admin/eliminar/${idTaller}`, { method: 'DELETE' });
+        const data = await res.json();
+
+        // Si tiene alumnos activos, TallerService impide borrarlo y sugiere desactivarlo
+        if (data.mensaje.includes('desactívalo')) {
+            if (confirm(data.mensaje + '\n\n¿Deseas desactivarlo ahora?')) {
+                const taller = todosLosTalleres.find(t => t.idTaller === idTaller);
+                if (taller) {
+                    const resDesactivar = await fetch('/api/talleres/admin/guardar', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...taller, activo: false })
+                    });
+                    const dataDes = await resDesactivar.json();
+                    alert(dataDes.mensaje);
+                }
+            }
+        } else {
+            alert(data.mensaje);
+        }
+        obtenerTalleresServidor();
+    }
+
+    obtenerTalleresServidor();
 </script>
 </body>
 </html>

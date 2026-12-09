@@ -152,13 +152,34 @@
 
 <script src="js/rete.js"></script>
 <script>
-
     const modal = document.getElementById('modal-confirmacion');
     const botonInscribirse = document.getElementById('btn-inscribirse');
     const botonConfirmar = document.getElementById('btn-confirmar');
     const mensajeTaller = document.getElementById('mensaje-taller');
     const errorConfirmacion = document.getElementById('confirmacion-error');
     const idTaller = Number(new URLSearchParams(window.location.search).get('id'));
+
+    function obtenerUsuario() {
+        try {
+            const sesion = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+            if (!sesion) return null;
+            return sesion.datos ? { ...sesion.datos, exito: sesion.exito } : sesion;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function obtenerIdEstudiante() {
+        const usuario = obtenerUsuario();
+        return usuario && usuario.idEstudiante
+            ? Number(usuario.idEstudiante)
+            : null;
+    }
+
+    function obtenerClaveFavoritos() {
+        const idEstudiante = obtenerIdEstudiante();
+        return `favoritos_${idEstudiante || 'invitado'}`;
+    }
 
     function inscribirse() {
         const usuario = obtenerUsuario();
@@ -181,53 +202,44 @@
         errorConfirmacion.hidden = true;
     }
 
-    async function confirmarInscripcion(e) {
-        e.preventDefault();
-        const usuario = obtenerUsuario();
-        if (!usuario || !usuario.idEstudiante) {
-            cerrarConfirmacion();
-            alert('Tu sesión no es válida. Inicia sesión nuevamente.');
-            window.location.href = 'index.html';
+    async function confirmarInscripcion(event) {
+        if (event) event.preventDefault();
+
+        const idEstudiante = obtenerIdEstudiante();
+        if (!idEstudiante || !Number.isSafeInteger(idTaller) || idTaller < 1) {
+            errorConfirmacion.hidden = false;
+            errorConfirmacion.textContent = 'Sesión o taller no válido.';
             return;
         }
 
         botonConfirmar.disabled = true;
-        botonConfirmar.textContent = 'Inscribiendo...';
         errorConfirmacion.hidden = true;
 
         try {
-            const params = new URLSearchParams({
-                idEstudiante: usuario.idEstudiante,
-                idTaller
-            });
-            const respuesta = await fetch(`/api/talleres/inscribir?${params}`, { method: 'POST' });
-            const datos = await respuesta.json();
-            if (!respuesta.ok) {
-                throw new Error(datos.mensaje || `Error del servidor (${respuesta.status})`);
-            }
-            if (!datos.mensaje || !datos.mensaje.startsWith('OK')) {
-                errorConfirmacion.textContent = datos.mensaje || 'No se pudo completar la inscripción.';
-                errorConfirmacion.hidden = false;
+            const resp = await fetch(
+                `/api/talleres/inscribir?idEstudiante=${idEstudiante}&idTaller=${idTaller}`,
+                { method: 'POST' }
+            );
+            const datos = await resp.json();
+            const texto = (datos.mensaje || '').toLowerCase();
+
+            if (resp.ok && texto.includes('inscripcion confirmada')) {
+                cerrarConfirmacion();
+                mensajeTaller.style.color = '#28a745';
+                mensajeTaller.textContent = datos.mensaje;
+                setTimeout(() => {
+                    window.location.href = 'inscripciones.html';
+                }, 1500);
                 return;
             }
 
-            cerrarConfirmacion();
-            alert(datos.mensaje);
-            window.location.href = 'catalogo.html';
-        } catch (error) {
-            errorConfirmacion.textContent = error.message || 'No se pudo completar la inscripción.';
             errorConfirmacion.hidden = false;
+            errorConfirmacion.textContent = datos.mensaje || 'No se pudo completar la inscripción.';
+        } catch (error) {
+            errorConfirmacion.hidden = false;
+            errorConfirmacion.textContent = 'Error de conexión con el servidor.';
         } finally {
             botonConfirmar.disabled = false;
-            botonConfirmar.textContent = 'Inscribirme';
-        }
-    }
-
-    function obtenerUsuario() {
-        try {
-            return JSON.parse(sessionStorage.getItem('usuario') || 'null');
-        } catch {
-            return null;
         }
     }
 
@@ -238,14 +250,17 @@
         }
 
         try {
-            const respuesta = await fetch('/api/talleres');
+            const respuesta = await fetch(`/api/talleres/${idTaller}`);
             if (!respuesta.ok) {
-                throw new Error(`Error del servidor (${respuesta.status})`);
+                throw new Error(
+                    respuesta.status === 404
+                        ? 'El taller no existe o ya no está disponible.'
+                        : `Error del servidor (${respuesta.status})`
+                );
             }
-            const talleres = await respuesta.json();
-            const taller = talleres.find(item => Number(item.idTaller) === idTaller);
-            if (!taller) {
-                mostrarErrorTaller('El taller no existe o ya no está disponible.');
+            const taller = await respuesta.json();
+            if (!taller.activo) {
+                mostrarErrorTaller('El taller no está disponible.');
                 return;
             }
 
@@ -273,8 +288,38 @@
             }
 
             botonInscribirse.disabled = disponibles === 0;
+            actualizarEstadoFavorito();
+            await comprobarInscripcionActual();
         } catch (error) {
             mostrarErrorTaller(error.message || 'No se pudo cargar el taller.');
+        }
+    }
+
+    async function comprobarInscripcionActual() {
+        const idEstudiante = obtenerIdEstudiante();
+        if (!idEstudiante) return;
+
+        try {
+            const respuesta = await fetch(
+                `/api/talleres/mis-inscripciones?idEstudiante=${idEstudiante}`
+            );
+            if (!respuesta.ok) return;
+
+            const inscripciones = await respuesta.json();
+            const inscrito = inscripciones.find(item =>
+                Number(item.idTaller) === idTaller &&
+                item.estado &&
+                item.estado.toLowerCase() === 'confirmada'
+            );
+            if (inscrito) {
+                botonInscribirse.disabled = true;
+                botonInscribirse.textContent = 'Ya inscrito';
+                mensajeTaller.style.color = '#0b3a63';
+                mensajeTaller.textContent =
+                    `Ya tienes una inscripción confirmada en este taller. Folio: ${inscrito.folio}`;
+            }
+        } catch (error) {
+            console.error('No se pudo verificar la inscripción:', error);
         }
     }
 
@@ -285,9 +330,39 @@
     }
 
     function alternarFavorito() {
-        // Solo interfaz por ahora; TODO: guardar/quitar el taller en el backend.
-        document.getElementById('btn-favorito').classList.toggle('activo');
-        document.getElementById('btn-guardar').classList.toggle('activo');
+        if (!Number.isSafeInteger(idTaller) || idTaller < 1) return;
+
+        const clave = obtenerClaveFavoritos();
+        let favoritos = [];
+        try {
+            favoritos = JSON.parse(localStorage.getItem(clave) || '[]');
+        } catch (error) {
+            favoritos = [];
+        }
+
+        if (favoritos.includes(idTaller)) {
+            favoritos = favoritos.filter(id => Number(id) !== idTaller);
+        } else {
+            favoritos.push(idTaller);
+        }
+        localStorage.setItem(clave, JSON.stringify(favoritos));
+        actualizarEstadoFavorito();
+    }
+
+    function actualizarEstadoFavorito() {
+        let favoritos = [];
+        try {
+            favoritos = JSON.parse(localStorage.getItem(obtenerClaveFavoritos()) || '[]');
+        } catch (error) {
+            favoritos = [];
+        }
+        const activo = favoritos.map(Number).includes(idTaller);
+        document.getElementById('btn-favorito').classList.toggle('activo', activo);
+        document.getElementById('btn-guardar').classList.toggle('activo', activo);
+        document.getElementById('btn-guardar').setAttribute(
+            'aria-label',
+            activo ? 'Quitar taller de guardados' : 'Guardar taller'
+        );
     }
 
     cargarTaller();

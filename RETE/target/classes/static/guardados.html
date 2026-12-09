@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RETE - Talleres Guardados</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/rete.css">
+    <style>
+        body { background: #f5f5f5; min-height: 100vh; }
+        main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; }
+        h2.titulo { font-size: 30px; font-weight: 800; margin: 0 0 18px; }
+        #contenedor-guardados { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+        .taller-card {
+            background: #fff; border-radius: 12px; padding: 16px;
+            box-shadow: 0 2px 6px rgba(0,0,0,.18);
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .taller-card h3 { margin: 0; font-size: 19px; color: var(--azul); }
+        .taller-card p { margin: 0; font-size: 14px; color: #444; }
+        .acciones-card { display: flex; gap: 10px; margin-top: auto; padding-top: 10px; }
+        .acciones-card a { text-decoration: none; }
+    </style>
+</head>
+<body>
+<header class="rete-header">
+    <div class="logo-utez">
+        <img src="img/utez-logo.png" alt="UTEZ"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+        <span style="display:none;">UTEZ</span>
+    </div>
+    <h1>AbModel - Inscripción a talleres</h1>
+
+    <button class="menu-btn" id="btn-menu" aria-label="Abrir menú" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="menu-nav" id="menu-nav" aria-label="Menú principal">
+        <div class="menu-usuario">
+            <strong id="menu-nombre">Estudiante</strong>
+            <span id="menu-rol">Estudiante</span>
+        </div>
+        <ul>
+            <li><a href="perfil.html">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+                Mi perfil</a></li>
+            <li><a href="catalogo.html">
+                <svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/></svg>
+                Talleres Existentes</a></li>
+            <li><a href="inscripciones.html">
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+                Mis talleres</a></li>
+            <li><a href="guardados.html">
+                <svg viewBox="0 0 24 24"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z"/></svg>
+                Talleres guardados</a></li>
+        </ul>
+        <div class="menu-salir-wrap">
+            <button type="button" class="menu-salir" onclick="cerrarSesion()">
+                <svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>
+                Cerrar sesión
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main>
+    <h2 class="titulo">Mis Talleres Guardados</h2>
+    <div id="contenedor-guardados"></div>
+</main>
+
+<script src="js/rete.js"></script>
+<script>
+    function obtenerEstudianteSesion() {
+        try {
+            const sesion = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+            const estudiante = sesion?.datos || sesion;
+            const idEstudiante = Number(estudiante?.idEstudiante);
+            const rol = estudiante?.rol || sesion?.rol;
+            if (rol === 'ADMIN' || !Number.isSafeInteger(idEstudiante) || idEstudiante < 1) {
+                return null;
+            }
+            return { ...estudiante, idEstudiante };
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function escaparHtml(valor) {
+        return String(valor ?? '').replace(/[&<>"']/g, caracter => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        })[caracter]);
+    }
+
+    function obtenerIdsGuardados() {
+        try {
+            const ids = JSON.parse(localStorage.getItem(`favoritos_${idEstudiante}`) || '[]');
+            return Array.isArray(ids)
+                ? [...new Set(ids.map(Number).filter(id => Number.isSafeInteger(id) && id > 0))]
+                : [];
+        } catch (error) {
+            return [];
+        }
+    }
+
+    let idEstudiante = null;
+    document.addEventListener('DOMContentLoaded', () => {
+        const estudiante = obtenerEstudianteSesion();
+        if (!estudiante) {
+            window.location.href = 'index.html';
+            return;
+        }
+        idEstudiante = estudiante.idEstudiante;
+        cargarGuardados();
+    });
+
+    async function cargarGuardados() {
+        const contenedor = document.getElementById('contenedor-guardados');
+        const idsGuardados = obtenerIdsGuardados();
+
+        if (idsGuardados.length === 0) {
+            contenedor.innerHTML = '<p>Aún no has guardado talleres favoritos. Márcalos con el corazón en el <a href="catalogo.html">Catálogo</a>.</p>';
+            return;
+        }
+
+        contenedor.textContent = 'Cargando talleres guardados...';
+        try {
+            const resp = await fetch('/api/talleres');
+            if (!resp.ok) throw new Error(`Error del servidor (${resp.status}).`);
+            const talleres = await resp.json();
+            if (!Array.isArray(talleres)) throw new Error('La respuesta del servidor no es válida.');
+            const filtrados = talleres.filter(t => idsGuardados.includes(Number(t.idTaller)));
+
+            if (filtrados.length === 0) {
+                contenedor.innerHTML = '<p>No se encontraron talleres disponibles en tus guardados.</p>';
+                return;
+            }
+
+            contenedor.innerHTML = filtrados.map(t => {
+                const id = Number(t.idTaller);
+                const disponibles = Math.max(0, (Number(t.cupoMaximo) || 0) - (Number(t.inscritosActuales) || 0));
+                return `
+                    <article class="taller-card">
+                        <h3>${escaparHtml(t.nombreTaller || 'Taller')}</h3>
+                        <p><strong>Instructor:</strong> ${escaparHtml(t.instructor || 'Por asignar')}</p>
+                        <p><strong>Horario:</strong> ${escaparHtml(t.dia || 'Por definir')} de ${escaparHtml(t.horaInicio || '--:--')} a ${escaparHtml(t.horaFin || '--:--')}</p>
+                        <p><strong>Aula:</strong> ${escaparHtml(t.aula || 'Por asignar')} | <strong>Lugares:</strong> ${disponibles}</p>
+                        <div class="acciones-card">
+                            <a class="btn btn-primario" href="detalle-taller.html?id=${encodeURIComponent(id)}">Ver detalle</a>
+                            <button type="button" class="btn btn-secundario" onclick="quitarGuardado(${id})">Quitar</button>
+                        </div>
+                    </article>`;
+            }).join('');
+        } catch (error) {
+            contenedor.textContent = error.message || 'Error al cargar tus talleres guardados.';
+        }
+    }
+
+    function quitarGuardado(idTaller) {
+        if (!Number.isSafeInteger(Number(idTaller)) || Number(idTaller) < 1) return;
+        const favoritos = obtenerIdsGuardados().filter(id => id !== Number(idTaller));
+        localStorage.setItem(`favoritos_${idEstudiante}`, JSON.stringify(favoritos));
+        cargarGuardados();
+    }
+</script>
+</body>
+</html>

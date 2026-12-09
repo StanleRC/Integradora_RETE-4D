@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: mx.edu.utez.rete.Rate4DApplicationTests
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.28 s -- in mx.edu.utez.rete.Rate4DApplicationTests

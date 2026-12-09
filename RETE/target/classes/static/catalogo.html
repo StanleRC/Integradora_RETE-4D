@@ -212,58 +212,134 @@
 
 <script src="js/rete.js"></script>
 <script>
-    async function cargarTalleres() {
-        const q = document.getElementById('busqueda').value;
-        const orden = document.getElementById('orden').value;
-        const res = await fetch(`/api/talleres?q=${encodeURIComponent(q)}&orden=${orden}`);
-        const talleres = await res.json();
+    function obtenerUsuario() {
+        try {
+            const sesion = JSON.parse(sessionStorage.getItem('usuario') || 'null');
+            return sesion?.datos ? { ...sesion.datos, rol: sesion.datos.rol || sesion.rol } : sesion;
+        } catch (error) {
+            return null;
+        }
+    }
 
+    function obtenerClaveFavoritos() {
+        const usuario = obtenerUsuario();
+        return `favoritos_${usuario?.idEstudiante || 'invitado'}`;
+    }
+
+    function obtenerFavoritos() {
+        try {
+            const favoritos = JSON.parse(localStorage.getItem(obtenerClaveFavoritos()) || '[]');
+            return Array.isArray(favoritos) ? favoritos.map(Number) : [];
+        } catch (error) {
+            return [];
+        }
+    }
+
+    function escaparHtml(valor) {
+        return String(valor ?? '').replace(/[&<>"']/g, caracter => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        })[caracter]);
+    }
+
+    async function cargarTalleres() {
+        const q = document.getElementById('busqueda').value.trim();
+        const orden = document.getElementById('orden').value;
         const contenedor = document.getElementById('contenedor-talleres');
-        contenedor.innerHTML = talleres.map(t => `
+        contenedor.setAttribute('aria-live', 'polite');
+        contenedor.textContent = 'Cargando talleres...';
+
+        try {
+            const parametros = new URLSearchParams({ q, orden });
+            const respuesta = await fetch(`/api/talleres?${parametros}`);
+            if (!respuesta.ok) throw new Error(`Error del servidor (${respuesta.status}).`);
+
+            const talleres = await respuesta.json();
+            if (!Array.isArray(talleres)) throw new Error('La respuesta del servidor no es válida.');
+            if (talleres.length === 0) {
+                contenedor.textContent = 'No se encontraron talleres.';
+                return;
+            }
+
+            const favoritos = obtenerFavoritos();
+            contenedor.innerHTML = talleres.map(t => `
                 <article class="taller ${t.estadoCupo === 'lleno' ? 'lleno' : ''}">
                     <div class="taller-img">
-                        ${t.imagen ? `<img src="${t.imagen}" alt="${t.nombreTaller}" onerror="this.style.display='none'">` : ''}
-                        <a class="img-link" href="detalle-taller.html?id=${t.idTaller}" aria-label="Ver detalle de ${t.nombreTaller}"></a>
-                        <button class="fav" onclick="this.classList.toggle('activo')" aria-label="Marcar como favorito">
+                        ${t.imagen ? `<img src="${escaparHtml(t.imagen)}" alt="${escaparHtml(t.nombreTaller)}" onerror="this.style.display='none'">` : ''}
+                        <a class="img-link" href="detalle-taller.html?id=${encodeURIComponent(t.idTaller)}" aria-label="Ver detalle de ${escaparHtml(t.nombreTaller)}"></a>
+                        <button type="button" class="fav ${favoritos.includes(Number(t.idTaller)) ? 'activo' : ''}"
+                                onclick="toggleFavorito(${Number(t.idTaller)}, this)"
+                                aria-label="${favoritos.includes(Number(t.idTaller)) ? 'Quitar de guardados' : 'Marcar como favorito'}">
                             <svg viewBox="0 0 24 24"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.600-8 11-8 11z"/></svg>
                         </button>
                     </div>
                     <div class="taller-info">
-                        <h3><a href="detalle-taller.html?id=${t.idTaller}">${t.nombreTaller}</a></h3>
-                        <p class="instructor">Inst. ${t.instructor}</p>
-                        <p class="detalle">${t.descripcion}</p>
-                        <p class="detalle">Horario: ${t.dia} de ${t.horaInicio} a ${t.horaFin} | Aula: ${t.aula}</p>
-                        <p class="cupos">Cupos: ${t.inscritosActuales} de ${t.cupoMaximo}</p>
+                        <h3><a href="detalle-taller.html?id=${encodeURIComponent(t.idTaller)}">${escaparHtml(t.nombreTaller)}</a></h3>
+                        <p class="instructor">Inst. ${escaparHtml(t.instructor || 'Por asignar')}</p>
+                        <p class="detalle">${escaparHtml(t.descripcion || 'Sin descripción.')}</p>
+                        <p class="detalle">Horario: ${escaparHtml(t.dia || 'Por definir')} de ${escaparHtml(t.horaInicio || '--:--')} a ${escaparHtml(t.horaFin || '--:--')} | Aula: ${escaparHtml(t.aula || 'Por asignar')}</p>
+                        <p class="cupos">Cupos: ${Number(t.inscritosActuales) || 0} de ${Number(t.cupoMaximo) || 0}</p>
                         <p class="estado">${t.estadoCupo === 'lleno' ? 'Cupo lleno' : 'Registro libre'}</p>
-                        <button class="btn" onclick="inscribir(${t.idTaller})" ${t.estadoCupo === 'lleno' ? 'disabled' : ''}>
+                        <button type="button" class="btn" onclick="inscribir(${Number(t.idTaller)}, this)" ${t.estadoCupo === 'lleno' ? 'disabled' : ''}>
                             Inscribirme
                         </button>
                     </div>
                 </article>
             `).join('');
+        } catch (error) {
+            contenedor.textContent = error.message || 'No se pudo cargar el catálogo de talleres.';
+        }
     }
 
-    async function inscribir(idTaller) {
-        // 1. Leer los datos del usuario que inició sesión en index.html
-        const usuario = JSON.parse(sessionStorage.getItem('usuario'));
-
-        // 2. Validar que haya iniciado sesión antes de inscribir
-        if (!usuario || !usuario.idEstudiante) {
+    async function inscribir(idTaller, boton) {
+        const usuario = obtenerUsuario();
+        const idEstudiante = Number(usuario?.idEstudiante);
+        if (usuario?.rol === 'ADMIN' || !Number.isSafeInteger(idEstudiante) || idEstudiante < 1) {
             alert('Primero debes iniciar sesión en la pantalla de Inicio.');
             window.location.href = 'index.html';
             return;
         }
 
-        // 3. Enviar el idEstudiante real en lugar del "1" fijo
-        const res = await fetch(`/api/talleres/inscribir?idEstudiante=${usuario.idEstudiante}&idTaller=${idTaller}`, {
-            method: 'POST'
-        });
-        const data = await res.json();
-        alert(data.mensaje);
-        cargarTalleres();
+        if (!Number.isSafeInteger(Number(idTaller)) || Number(idTaller) < 1) {
+            alert('El taller seleccionado no es válido.');
+            return;
+        }
+
+        boton.disabled = true;
+        try {
+            const parametros = new URLSearchParams({
+                idEstudiante: String(idEstudiante),
+                idTaller: String(idTaller)
+            });
+            const respuesta = await fetch(`/api/talleres/inscribir?${parametros}`, { method: 'POST' });
+            const datos = await respuesta.json();
+            if (!respuesta.ok) throw new Error(datos.mensaje || 'No se pudo completar la inscripción.');
+
+            alert(datos.mensaje || 'Solicitud de inscripción procesada.');
+            await cargarTalleres();
+        } catch (error) {
+            alert(error.message || 'Error de conexión con el servidor.');
+            boton.disabled = false;
+        }
     }
 
-    cargarTalleres();
+    function toggleFavorito(idTaller, botonEl) {
+        const favoritos = obtenerFavoritos();
+        const id = Number(idTaller);
+
+        const actualizados = favoritos.includes(id)
+            ? favoritos.filter(favorito => favorito !== id)
+            : [...favoritos, id];
+
+        localStorage.setItem(obtenerClaveFavoritos(), JSON.stringify(actualizados));
+        botonEl.classList.toggle('activo', actualizados.includes(id));
+        botonEl.setAttribute('aria-label', actualizados.includes(id) ? 'Quitar de guardados' : 'Marcar como favorito');
+    }
+
+    document.addEventListener('DOMContentLoaded', cargarTalleres);
 </script>
 </body>
 </html>
