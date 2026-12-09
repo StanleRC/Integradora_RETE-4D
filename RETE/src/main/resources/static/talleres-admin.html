@@ -361,27 +361,32 @@
     async function cancelarTaller(idTaller) {
         if (!confirm('¿Deseas eliminar este taller del sistema?')) return;
 
-        const res = await fetch(`/api/talleres/admin/eliminar/${idTaller}`, { method: 'DELETE' });
-        const data = await res.json();
+        try {
+            const res = await fetch(`/api/talleres/admin/eliminar/${idTaller}`, { method: 'DELETE' });
+            const data = await res.json().catch(() => ({}));
+            const mensaje = data.mensaje || data.error || 'No se pudo procesar la solicitud.';
 
-        // Si tiene alumnos activos, TallerService impide borrarlo y sugiere desactivarlo
-        if (data.mensaje.includes('desactívalo')) {
-            if (confirm(data.mensaje + '\n\n¿Deseas desactivarlo ahora?')) {
-                const taller = todosLosTalleres.find(t => t.idTaller === idTaller);
-                if (taller) {
-                    const resDesactivar = await fetch('/api/talleres/admin/guardar', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ ...taller, activo: false })
-                    });
-                    const dataDes = await resDesactivar.json();
-                    alert(dataDes.mensaje);
+            // Si tiene alumnos activos, TallerService impide borrarlo y sugiere desactivarlo
+            if (mensaje.includes('desactívalo')) {
+                if (confirm(mensaje + '\n\n¿Deseas desactivarlo ahora?')) {
+                    const taller = todosLosTalleres.find(t => t.idTaller === idTaller);
+                    if (taller) {
+                        const resDesactivar = await fetch('/api/talleres/admin/guardar', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...taller, activo: false })
+                        });
+                        const dataDes = await resDesactivar.json().catch(() => ({}));
+                        alert(dataDes.mensaje || dataDes.error || 'No se pudo desactivar el taller.');
+                    }
                 }
+            } else {
+                alert(mensaje);
             }
-        } else {
-            alert(data.mensaje);
+            obtenerTalleresServidor();
+        } catch (err) {
+            alert('Error de conexión con el servidor.');
         }
-        obtenerTalleresServidor();
     }
 
     obtenerTalleresServidor();

@@ -172,7 +172,7 @@
                     <input type="checkbox" id="estado" name="estado" checked onchange="actualizarEstado()">
                     <span id="estado-texto">Estado: Activo</span>
                 </label>
-                <span class="nota">Inscritos iniciales: 0 • ID automático</span>
+                <span class="nota" id="nota-taller">Inscritos iniciales: 0 • ID automático</span>
             </div>
 
             <div class="c4 botones">
@@ -186,6 +186,7 @@
 <script>
     const idEdicion = new URLSearchParams(location.search).get('id');
     let imagenActual = null;
+    let inscritosActuales = 0;
 
     function actualizarEstado() {
         const activo = document.getElementById('estado').checked;
@@ -207,6 +208,7 @@
         const select = document.getElementById('instructor');
         try {
             const res = await fetch('/api/auth/admin/todos');
+            if (!res.ok) return;
             const admins = await res.json();
             admins.forEach(a => asegurarOpcionSelect(select, a.nombreCompleto));
         } catch (e) {
@@ -217,36 +219,44 @@
     async function cargarTallerParaEditar() {
         if (!idEdicion) return;
 
-        const res = await fetch(`/api/talleres/${idEdicion}`);
-        if (!res.ok) {
-            alert('No se encontró el taller solicitado.');
+        try {
+            const res = await fetch(`/api/talleres/${idEdicion}`);
+            if (!res.ok) {
+                alert('No se encontró el taller solicitado.');
+                window.location.href = 'talleres-admin.html';
+                return;
+            }
+
+            const t = await res.json();
+            imagenActual = t.imagen || null;
+            inscritosActuales = Number(t.inscritosActuales) || 0;
+
+            document.getElementById('titulo-form').textContent = 'Editar Taller #' + t.idTaller;
+            document.getElementById('btn-registrar').textContent = 'Guardar cambios';
+            document.getElementById('nota-taller').textContent =
+                `Inscritos actuales: ${inscritosActuales} • ID #${t.idTaller}`;
+
+            document.getElementById('nombreTaller').value = t.nombreTaller || '';
+
+            const selectInstructor = document.getElementById('instructor');
+            asegurarOpcionSelect(selectInstructor, t.instructor);
+            selectInstructor.value = t.instructor || '';
+
+            const selectDia = document.getElementById('dia');
+            asegurarOpcionSelect(selectDia, t.dia);
+            selectDia.value = t.dia || '';
+
+            document.getElementById('horaInicio').value = (t.horaInicio || '14:00').substring(0, 5);
+            document.getElementById('horaFin').value = (t.horaFin || '16:00').substring(0, 5);
+            document.getElementById('aula').value = t.aula || '';
+            document.getElementById('cupoMaximo').value = t.cupoMaximo || 1;
+            document.getElementById('descripcion').value = t.descripcion || '';
+            document.getElementById('estado').checked = Boolean(t.activo);
+            actualizarEstado();
+        } catch (err) {
+            alert('Error al cargar los datos del taller.');
             window.location.href = 'talleres-admin.html';
-            return;
         }
-
-        const t = await res.json();
-        imagenActual = t.imagen || null;
-
-        document.getElementById('titulo-form').textContent = 'Editar Taller #' + t.idTaller;
-        document.getElementById('btn-registrar').textContent = 'Guardar cambios';
-
-        document.getElementById('nombreTaller').value = t.nombreTaller || '';
-
-        const selectInstructor = document.getElementById('instructor');
-        asegurarOpcionSelect(selectInstructor, t.instructor);
-        selectInstructor.value = t.instructor || '';
-
-        const selectDia = document.getElementById('dia');
-        asegurarOpcionSelect(selectDia, t.dia);
-        selectDia.value = t.dia || '';
-
-        document.getElementById('horaInicio').value = (t.horaInicio || '14:00').substring(0, 5);
-        document.getElementById('horaFin').value = (t.horaFin || '16:00').substring(0, 5);
-        document.getElementById('aula').value = t.aula || '';
-        document.getElementById('cupoMaximo').value = t.cupoMaximo || 1;
-        document.getElementById('descripcion').value = t.descripcion || '';
-        document.getElementById('estado').checked = Boolean(t.activo);
-        actualizarEstado();
     }
 
     async function guardarTaller(e) {
@@ -268,21 +278,33 @@
             horaFin,
             aula: document.getElementById('aula').value.trim(),
             cupoMaximo: parseInt(document.getElementById('cupoMaximo').value, 10),
+            inscritosActuales,
             descripcion: document.getElementById('descripcion').value.trim(),
             imagen: imagenActual,
             activo: document.getElementById('estado').checked
         };
 
-        const res = await fetch('/api/talleres/admin/guardar', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        alert(data.mensaje);
+        try {
+            const res = await fetch('/api/talleres/admin/guardar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
 
-        if (data.mensaje && data.mensaje.includes('correctamente')) {
-            window.location.href = 'talleres-admin.html';
+            if (!res.ok) {
+                alert(data.mensaje || data.error || `Error del servidor (${res.status}) al guardar el taller.`);
+                return;
+            }
+
+            const mensaje = data.mensaje || 'Operación completada.';
+            alert(mensaje);
+
+            if (mensaje.includes('correctamente')) {
+                window.location.href = 'talleres-admin.html';
+            }
+        } catch (err) {
+            alert('Error de conexión con el servidor al guardar el taller.');
         }
     }
 

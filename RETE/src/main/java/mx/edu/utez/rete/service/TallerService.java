@@ -63,10 +63,14 @@ public class TallerService {
     public List<Taller> obtenerCatalogo(String busqueda, String ordenarPor) {
         ListaEnlazada<Taller> filtrados = talleres.filtrar(taller -> taller.isActivo() &&
                 (busqueda == null || busqueda.isBlank() ||
-                        taller.getNombreTaller().toLowerCase().contains(busqueda.toLowerCase())));
+                        (taller.getNombreTaller() != null &&
+                                taller.getNombreTaller().toLowerCase().contains(busqueda.toLowerCase()))));
 
         if ("nombre".equalsIgnoreCase(ordenarPor)) {
-            filtrados.ordenar(Comparator.comparing(Taller::getNombreTaller));
+            filtrados.ordenar(Comparator.comparing(
+                    t -> t.getNombreTaller() == null ? "" : t.getNombreTaller(),
+                    String.CASE_INSENSITIVE_ORDER
+            ));
         } else if ("cupo".equalsIgnoreCase(ordenarPor)) {
             filtrados.ordenar(Comparator.comparingInt(taller -> (taller.getCupoMaximo() - taller.getInscritosActuales())));
         }
@@ -182,7 +186,23 @@ public class TallerService {
     }
 
     public String guardarTaller(Taller datos) {
+        if (datos == null) {
+            return "No se recibieron datos del taller";
+        }
+        if (datos.getNombreTaller() == null || datos.getNombreTaller().isBlank() ||
+                datos.getInstructor() == null || datos.getInstructor().isBlank() ||
+                datos.getDia() == null || datos.getDia().isBlank() ||
+                datos.getAula() == null || datos.getAula().isBlank()) {
+            return "Nombre del taller, instructor, día y aula son obligatorios";
+        }
+
+        datos.setNombreTaller(datos.getNombreTaller().trim());
+        datos.setInstructor(datos.getInstructor().trim());
+        datos.setDia(datos.getDia().trim());
+        datos.setAula(datos.getAula().trim());
+        datos.setDescripcion(datos.getDescripcion() == null ? "" : datos.getDescripcion().trim());
         datos.setImagen(normalizarImagen(datos.getImagen()));
+
         if (datos.getCupoMaximo() <= 0) {
             return "El cupo maximo debe ser mayor a cero";
         }
@@ -191,18 +211,24 @@ public class TallerService {
             return "La hora de inicio debe ser anterior a la hora de fin";
         }
 
-        Taller cruceInstructor = talleres.buscar(t ->
-                (datos.getIdTaller() == null || !t.getIdTaller().equals(datos.getIdTaller())) &&
-                        t.isActivo() &&
-                        t.getInstructor().equalsIgnoreCase(datos.getInstructor().trim()) &&
-                        t.getDia().equalsIgnoreCase(datos.getDia()) &&
-                        t.getHoraInicio().isBefore(datos.getHoraFin()) &&
-                        datos.getHoraInicio().isBefore(t.getHoraFin())
-        );
+        if (datos.getIdTaller() == null || datos.isActivo()) {
+            Taller cruceInstructor = talleres.buscar(t ->
+                    (datos.getIdTaller() == null || !Objects.equals(t.getIdTaller(), datos.getIdTaller())) &&
+                            t.isActivo() &&
+                            t.getInstructor() != null &&
+                            t.getInstructor().trim().equalsIgnoreCase(datos.getInstructor()) &&
+                            t.getDia() != null &&
+                            t.getDia().trim().equalsIgnoreCase(datos.getDia()) &&
+                            t.getHoraInicio() != null &&
+                            t.getHoraFin() != null &&
+                            t.getHoraInicio().isBefore(datos.getHoraFin()) &&
+                            datos.getHoraInicio().isBefore(t.getHoraFin())
+            );
 
-        if (cruceInstructor != null) {
-            return "El instructor " + datos.getInstructor() + " ya imparte " +
-                    cruceInstructor.getNombreTaller() + " en ese horario";
+            if (cruceInstructor != null) {
+                return "El instructor " + datos.getInstructor() + " ya imparte " +
+                        cruceInstructor.getNombreTaller() + " en ese horario";
+            }
         }
 
         if (datos.getIdTaller() == null) {

@@ -131,20 +131,26 @@
             aula: document.getElementById('aula').value,
             imagen: document.getElementById('imagen').value.trim() || null,
             cupoMaximo: parseInt(document.getElementById('cupoMaximo').value),
+            inscritosActuales: 0,
             activo: document.getElementById('activo').checked
         };
 
-        const res = await fetch('/api/talleres/admin/guardar', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        alert(data.mensaje);
+        try {
+            const res = await fetch('/api/talleres/admin/guardar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            const mensaje = data.mensaje || data.error || 'No se pudo guardar el taller.';
+            alert(mensaje);
 
-        if (data.mensaje.startsWith('OK')) {
-            limpiarFormulario();
-            cargarTalleresAdmin();
+            if (res.ok && (mensaje.startsWith('OK') || mensaje.includes('correctamente'))) {
+                limpiarFormulario();
+                cargarTalleresAdmin();
+            }
+        } catch (err) {
+            alert('Error de conexión con el servidor.');
         }
     }
 
